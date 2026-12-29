@@ -405,7 +405,7 @@ impl PatchMesh {
         initial.sort_unstable();
         let mut queue = VecDeque::from(initial);
         let mut added = 0;
-        // Bounds the total work even if flips keep requeueing edges.
+        // Bounds the total work even if flips keep requeuing edges.
         let mut budget = MAX_REFINEMENT_POINTS * 8;
         while let Some((a, b)) = queue.pop_front() {
             if added >= MAX_REFINEMENT_POINTS || budget == 0 {

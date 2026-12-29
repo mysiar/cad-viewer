@@ -717,7 +717,7 @@ impl eframe::App for CadViewerApp {
                         ui.label("USDZ - Pixar and Apple");
                         ui.label("X_T - Siemens Parasolid");
                         ui.add_space(8.0);
-                        ui.label("App is written by OpenCode, driven by Piotr");
+                        ui.label("App is written by OpenCode and Claude, driven by Piotr");
                         ui.add_space(12.0);
                     });
                     if ui.button("OK").clicked() {

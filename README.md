@@ -89,6 +89,8 @@ make clippy     # cargo clippy -D warnings
 make test       # cargo test
 make fmt        # cargo fmt
 make clean      # cargo clean
+make ghci-tools # install typos and cargo-deny, needed once for make ghci
+make ghci       # run the GitHub Actions checks locally
 ```
 
 Binary: `target/release/cad-viewer` (or `cad-viewer.exe` on Windows).
@@ -224,6 +226,7 @@ make run-cad CAD=/path/to/model.3mf # same, explicit target
 ├── cad-viewer.desktop          # Linux desktop entry
 ├── deny.toml / _typos.toml     # cargo-deny and typos configuration
 ├── .github/                    # CI, release, audit, typos workflows, dependabot
+├── tests/fixtures             # sample models for the tests, with sources and licenses
 └── src
     ├── main.rs                 # app state, menus, dialogs, persistence
     ├── mesh.rs                 # mesh/vertex data, normals, bounds, ground grid
@@ -272,4 +275,4 @@ The app shows all bundled license texts in its "Third-Party Library Licenses" wi
 
 ## Credits
 
-This application was written by [OpenCode](https://opencode.ai/), an AI coding agent, following prompts given through the command line interface.
+This application was written by [OpenCode](https://opencode.ai/) and [Claude](https://claude.com/claude-code), AI coding agents, following prompts given through the command line interface.

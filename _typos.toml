@@ -1,2 +1,6 @@
 [files]
 extend-exclude = ["target/", "Cargo.lock", ".ai/", "tests/fixtures/"]
+
+[default.extend-words]
+# Field name in the Parasolid schema
+parm = "parm"
