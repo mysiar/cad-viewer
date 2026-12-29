@@ -169,7 +169,9 @@ fn flatten_object<R: Read + Seek>(
 }
 
 fn parse_model_part(data: &[u8], path: &str) -> Result<ModelPart, String> {
-    let mut reader = Reader::from_reader(data);
+    // Invalid characters in names or comments should not prevent loading.
+    let text = String::from_utf8_lossy(data);
+    let mut reader = Reader::from_str(&text);
     reader.config_mut().trim_text(true);
     let mut unit = "millimeter".to_owned();
     let mut objects = HashMap::new();
@@ -184,13 +186,13 @@ fn parse_model_part(data: &[u8], path: &str) -> Result<ModelPart, String> {
             .map_err(|error| format!("Invalid 3MF XML in '{path}': {error}"))?;
         match event {
             Event::Start(start) => match start.local_name().as_ref() {
-                b"model" => {
-                    if let Some(value) = attribute(&start, b"unit") {
+                "model" => {
+                    if let Some(value) = attribute(&start, "unit") {
                         unit = value;
                     }
                 }
-                b"object" => {
-                    let id = attribute(&start, b"id").ok_or_else(|| {
+                "object" => {
+                    let id = attribute(&start, "id").ok_or_else(|| {
                         format!("3MF object in '{path}' is missing an id attribute.")
                     })?;
                     current_object = Some((
@@ -201,35 +203,35 @@ fn parse_model_part(data: &[u8], path: &str) -> Result<ModelPart, String> {
                         },
                     ));
                 }
-                b"vertices" => {
+                "vertices" => {
                     if let Some((_, object)) = current_object.as_mut() {
                         object.mesh.get_or_insert_with(RawMesh::default);
                         in_vertices = true;
                     }
                 }
-                b"triangles" => {
+                "triangles" => {
                     if let Some((_, object)) = current_object.as_mut() {
                         object.mesh.get_or_insert_with(RawMesh::default);
                         in_triangles = true;
                     }
                 }
-                b"vertex" if in_vertices => parse_vertex(&start, current_object.as_mut())?,
-                b"triangle" if in_triangles => parse_triangle(&start, current_object.as_mut())?,
-                b"component" => parse_component(&start, current_object.as_mut())?,
-                b"item" => build_items.push(parse_item(&start)?),
+                "vertex" if in_vertices => parse_vertex(&start, current_object.as_mut())?,
+                "triangle" if in_triangles => parse_triangle(&start, current_object.as_mut())?,
+                "component" => parse_component(&start, current_object.as_mut())?,
+                "item" => build_items.push(parse_item(&start)?),
                 _ => {}
             },
             Event::Empty(start) => match start.local_name().as_ref() {
-                b"vertex" if in_vertices => parse_vertex(&start, current_object.as_mut())?,
-                b"triangle" if in_triangles => parse_triangle(&start, current_object.as_mut())?,
-                b"component" => parse_component(&start, current_object.as_mut())?,
-                b"item" => build_items.push(parse_item(&start)?),
+                "vertex" if in_vertices => parse_vertex(&start, current_object.as_mut())?,
+                "triangle" if in_triangles => parse_triangle(&start, current_object.as_mut())?,
+                "component" => parse_component(&start, current_object.as_mut())?,
+                "item" => build_items.push(parse_item(&start)?),
                 _ => {}
             },
             Event::End(end) => match end.local_name().as_ref() {
-                b"vertices" => in_vertices = false,
-                b"triangles" => in_triangles = false,
-                b"object" => {
+                "vertices" => in_vertices = false,
+                "triangles" => in_triangles = false,
+                "object" => {
                     if let Some((id, object)) = current_object.take() {
                         objects.insert(id, object);
                     }
@@ -255,9 +257,9 @@ fn parse_vertex(
     let Some((_, object)) = current else {
         return Ok(());
     };
-    let x = parse_f32_attribute(start, b"x")?;
-    let y = parse_f32_attribute(start, b"y")?;
-    let z = parse_f32_attribute(start, b"z")?;
+    let x = parse_f32_attribute(start, "x")?;
+    let y = parse_f32_attribute(start, "y")?;
+    let z = parse_f32_attribute(start, "z")?;
     let vertex = Vec3::new(x, y, z);
     if !vertex.is_finite() {
         return Err("3MF mesh contains a non-finite vertex.".to_owned());
@@ -277,9 +279,9 @@ fn parse_triangle(
     let Some((_, object)) = current else {
         return Ok(());
     };
-    let v1 = parse_u32_attribute(start, b"v1")?;
-    let v2 = parse_u32_attribute(start, b"v2")?;
-    let v3 = parse_u32_attribute(start, b"v3")?;
+    let v1 = parse_u32_attribute(start, "v1")?;
+    let v2 = parse_u32_attribute(start, "v2")?;
+    let v3 = parse_u32_attribute(start, "v3")?;
     object
         .mesh
         .get_or_insert_with(RawMesh::default)
@@ -295,10 +297,10 @@ fn parse_component(
     let Some((_, object)) = current else {
         return Ok(());
     };
-    let object_id = attribute(start, b"objectid")
+    let object_id = attribute(start, "objectid")
         .ok_or_else(|| "3MF component is missing an objectid attribute.".to_owned())?;
-    let path = attribute(start, b"path");
-    let transform = match attribute(start, b"transform") {
+    let path = attribute(start, "path");
+    let transform = match attribute(start, "transform") {
         Some(value) => parse_transform(&value)?,
         None => Affine3A::IDENTITY,
     };
@@ -311,9 +313,9 @@ fn parse_component(
 }
 
 fn parse_item(start: &BytesStart<'_>) -> Result<BuildItem, String> {
-    let object_id = attribute(start, b"objectid")
+    let object_id = attribute(start, "objectid")
         .ok_or_else(|| "3MF build item is missing an objectid attribute.".to_owned())?;
-    let transform = match attribute(start, b"transform") {
+    let transform = match attribute(start, "transform") {
         Some(value) => parse_transform(&value)?,
         None => Affine3A::IDENTITY,
     };
@@ -351,40 +353,26 @@ fn parse_transform(value: &str) -> Result<Affine3A, String> {
     Ok(Affine3A::from_mat3_translation(matrix, translation))
 }
 
-fn parse_f32_attribute(start: &BytesStart<'_>, name: &[u8]) -> Result<f32, String> {
-    let value = attribute(start, name).ok_or_else(|| {
-        format!(
-            "3MF element is missing '{}' attribute.",
-            String::from_utf8_lossy(name)
-        )
-    })?;
-    value.parse::<f32>().map_err(|_| {
-        format!(
-            "Invalid 3MF '{}' value '{value}'.",
-            String::from_utf8_lossy(name)
-        )
-    })
+fn parse_f32_attribute(start: &BytesStart<'_>, name: &str) -> Result<f32, String> {
+    let value = attribute(start, name)
+        .ok_or_else(|| format!("3MF element is missing '{}' attribute.", name))?;
+    value
+        .parse::<f32>()
+        .map_err(|_| format!("Invalid 3MF '{}' value '{value}'.", name))
 }
 
-fn parse_u32_attribute(start: &BytesStart<'_>, name: &[u8]) -> Result<u32, String> {
-    let value = attribute(start, name).ok_or_else(|| {
-        format!(
-            "3MF element is missing '{}' attribute.",
-            String::from_utf8_lossy(name)
-        )
-    })?;
-    value.parse::<u32>().map_err(|_| {
-        format!(
-            "Invalid 3MF '{}' value '{value}'.",
-            String::from_utf8_lossy(name)
-        )
-    })
+fn parse_u32_attribute(start: &BytesStart<'_>, name: &str) -> Result<u32, String> {
+    let value = attribute(start, name)
+        .ok_or_else(|| format!("3MF element is missing '{}' attribute.", name))?;
+    value
+        .parse::<u32>()
+        .map_err(|_| format!("Invalid 3MF '{}' value '{value}'.", name))
 }
 
-fn attribute(start: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+fn attribute(start: &BytesStart<'_>, name: &str) -> Option<String> {
     for attribute in start.attributes().flatten() {
         if attribute.key.local_name().as_ref() == name {
-            return Some(String::from_utf8_lossy(&attribute.value).into_owned());
+            return Some(attribute.value.into_owned());
         }
     }
     None
@@ -429,7 +417,9 @@ fn fallback_model_part(names: &[String]) -> Result<String, String> {
 }
 
 fn find_model_target(data: &[u8]) -> Result<Option<String>, String> {
-    let mut reader = Reader::from_reader(data);
+    // Invalid characters in names or comments should not prevent loading.
+    let text = String::from_utf8_lossy(data);
+    let mut reader = Reader::from_str(&text);
     reader.config_mut().trim_text(true);
     loop {
         match reader
@@ -437,10 +427,10 @@ fn find_model_target(data: &[u8]) -> Result<Option<String>, String> {
             .map_err(|error| format!("Invalid 3MF relationships XML: {error}"))?
         {
             Event::Start(start) | Event::Empty(start) => {
-                if start.local_name().as_ref() == b"Relationship" {
-                    let rel_type = attribute(&start, b"Type").unwrap_or_default();
+                if start.local_name().as_ref() == "Relationship" {
+                    let rel_type = attribute(&start, "Type").unwrap_or_default();
                     if rel_type.to_ascii_lowercase().contains("3dmodel") {
-                        if let Some(target) = attribute(&start, b"Target") {
+                        if let Some(target) = attribute(&start, "Target") {
                             return Ok(Some(normalize_path(&target)));
                         }
                     }
