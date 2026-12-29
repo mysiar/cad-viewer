@@ -9,7 +9,9 @@ pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
         return Err("The DAE file is empty.".to_owned());
     }
 
-    let mut reader = Reader::from_reader(bytes);
+    // Invalid characters in names or comments should not prevent loading.
+    let text = String::from_utf8_lossy(bytes);
+    let mut reader = Reader::from_str(&text);
     reader.config_mut().trim_text(true);
 
     let mut unit_scale = 1000.0f32; // default meters (1.0 m = 1000 mm)
@@ -17,75 +19,70 @@ pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
     let mut triangles_list: Vec<Vec<u32>> = Vec::new();
 
     let mut current_id = String::new();
-    let mut current_tag = Vec::new();
+    let mut current_tag = String::new();
     let mut buf = Vec::new();
 
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => {
                 let name = e.local_name();
-                current_tag = name.as_ref().to_vec();
-                if name.as_ref() == b"unit" {
+                current_tag = name.as_ref().to_owned();
+                if name.as_ref() == "unit" {
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"meter" {
-                            if let Ok(val) = std::str::from_utf8(&attr.value) {
-                                if let Ok(m) = val.parse::<f32>() {
-                                    unit_scale = m * 1000.0;
-                                }
+                        if attr.key.as_ref() == "meter" {
+                            let val = &attr.value;
+                            if let Ok(m) = val.parse::<f32>() {
+                                unit_scale = m * 1000.0;
                             }
                         }
                     }
-                } else if name.as_ref() == b"float_array" {
+                } else if name.as_ref() == "float_array" {
                     current_id.clear();
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"id" {
-                            if let Ok(val) = std::str::from_utf8(&attr.value) {
-                                current_id = val.to_owned();
-                            }
+                        if attr.key.as_ref() == "id" {
+                            current_id = attr.value.into_owned();
                         }
                     }
-                } else if name.as_ref() == b"p" {
-                    current_tag = b"p".to_vec();
+                } else if name.as_ref() == "p" {
+                    current_tag = "p".to_owned();
                 }
             }
             Ok(Event::Empty(ref e)) => {
                 let name = e.local_name();
-                if name.as_ref() == b"unit" {
+                if name.as_ref() == "unit" {
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"meter" {
-                            if let Ok(val) = std::str::from_utf8(&attr.value) {
-                                if let Ok(m) = val.parse::<f32>() {
-                                    unit_scale = m * 1000.0;
-                                }
+                        if attr.key.as_ref() == "meter" {
+                            let val = &attr.value;
+                            if let Ok(m) = val.parse::<f32>() {
+                                unit_scale = m * 1000.0;
                             }
                         }
                     }
                 }
             }
             Ok(Event::Text(ref e)) => {
-                if let Ok(text) = std::str::from_utf8(e.as_ref()) {
-                    if current_tag.as_slice() == b"float_array" && !current_id.is_empty() {
-                        let nums: Vec<f32> = text
-                            .split_whitespace()
-                            .filter_map(|s| s.parse::<f32>().ok())
-                            .collect();
-                        if !nums.is_empty() {
-                            float_arrays.insert(current_id.clone(), nums);
-                        }
-                    } else if current_tag.as_slice() == b"p" {
-                        let indices: Vec<u32> = text
-                            .split_whitespace()
-                            .filter_map(|s| s.parse::<u32>().ok())
-                            .collect();
-                        if !indices.is_empty() {
-                            triangles_list.push(indices);
-                        }
+                let text: &str = e.as_ref();
+                if current_tag.as_str() == "float_array" && !current_id.is_empty() {
+                    let nums: Vec<f32> = text
+                        .split_whitespace()
+                        .filter_map(|s| s.parse::<f32>().ok())
+                        .collect();
+                    if !nums.is_empty() {
+                        float_arrays.insert(current_id.clone(), nums);
+                    }
+                } else if current_tag.as_str() == "p" {
+                    let indices: Vec<u32> = text
+                        .split_whitespace()
+                        .filter_map(|s| s.parse::<u32>().ok())
+                        .collect();
+                    if !indices.is_empty() {
+                        triangles_list.push(indices);
                     }
                 }
             }
             Ok(Event::End(ref e)) => {
                 let name = e.local_name();
-                if name.as_ref() == b"float_array" {
+                if name.as_ref() == "float_array" {
                     current_id.clear();
                 }
             }
@@ -151,5 +148,18 @@ mod tests {
         let mesh = parse(&bytes).unwrap();
         assert!(!mesh.vertices.is_empty());
         assert!(!mesh.triangles.is_empty());
+    }
+
+    #[test]
+    fn loads_files_with_invalid_characters() {
+        let mut bytes = std::fs::read("tests/fixtures/example.dae").unwrap();
+        let expected = parse(&bytes).unwrap();
+        // A comment in Latin-1 instead of UTF-8, and a byte order mark.
+        let end = bytes.iter().rposition(|byte| *byte == b'<').unwrap();
+        bytes.splice(end..end, *b"<!-- Andr\xe9 -->");
+        bytes.splice(0..0, *b"\xef\xbb\xbf");
+        let mesh = parse(&bytes).unwrap();
+        assert_eq!(mesh.vertices, expected.vertices);
+        assert_eq!(mesh.triangles, expected.triangles);
     }
 }

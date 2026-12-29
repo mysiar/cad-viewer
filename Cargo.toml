@@ -21,7 +21,7 @@ egui = "0.38"
 glam = "0.34"
 rfd = "0.18"
 env_logger = "0.11"
-quick-xml = "0.41"
+quick-xml = "0.43"
 flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 bytemuck = { version = "1", features = ["derive"] }
