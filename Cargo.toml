@@ -1,0 +1,32 @@
+[package]
+name = "cad-viewer"
+version = "1.0.0"
+edition = "2021"
+description = "A simple cross-platform CAD viewer for STL, 3MF, and OBJ models"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "links",
+    "persistence",
+    "system_fonts",
+    "wayland",
+    "x11",
+] }
+egui = "0.38"
+glam = "0.34"
+rfd = "0.18"
+env_logger = "0.11"
+quick-xml = "0.41"
+flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+bytemuck = { version = "1", features = ["derive"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CAD Viewer
+GenericName=CAD Viewer
+Comment=Simple cross-platform STL, 3MF, OBJ, DAE, DWG, DXF, FBX, FCStd, GLTF, GLB, IGES, IPT, OFF, PLY, SAT, SKP, SLDPRT, STEP, USDC, USDZ, and X_T viewer
+Exec=cad-viewer %f
+TryExec=cad-viewer
+Icon=applications-graphics
+Terminal=false
+Categories=Graphics;3DGraphics;Engineering;Viewer;
+MimeType=model/stl;model/3mf;model/obj;model/vnd.off;model/vnd.collada+xml;image/vnd.dwg;image/vnd.dxf;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;application/x-freecad;model/gltf+json;model/gltf-binary;model/iges;application/vnd.autodesk.inventor.part;model/step;model/ply;application/vnd.sketchup.skp;application/sldworks;model/vnd.usdz+zip;model/vnd.parasolid.transmit.text;model/vnd.parasolid.transmit.binary;
+Keywords=cad;3d;stl;3mf;obj;3ds;amf;dae;dwg;dxf;fbx;fcstd;freecad;glb;gltf;iges;igs;ipt;off;ply;sat;acis;skp;sketchup;sldprt;solidworks;step;stp;usd;usdc;usdz;x_t;parasolid;inventor;autocad;mesh;model;viewer;
