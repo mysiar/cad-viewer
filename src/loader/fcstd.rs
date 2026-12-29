@@ -174,17 +174,19 @@ struct FreeCadDocument {
     order: Vec<String>,
 }
 
-fn xml_attr(start: &BytesStart<'_>, name: &[u8]) -> Option<String> {
+fn xml_attr(start: &BytesStart<'_>, name: &str) -> Option<String> {
     for attribute in start.attributes().flatten() {
         if attribute.key.local_name().as_ref() == name {
-            return Some(String::from_utf8_lossy(&attribute.value).into_owned());
+            return Some(attribute.value.into_owned());
         }
     }
     None
 }
 
 fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
-    let mut reader = Reader::from_reader(xml);
+    // Invalid characters in names or comments should not prevent loading.
+    let text = String::from_utf8_lossy(xml);
+    let mut reader = Reader::from_str(&text);
     reader.config_mut().trim_text(true);
 
     let mut types: HashMap<String, String> = HashMap::new();
@@ -202,15 +204,15 @@ fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
             .map_err(|error| format!("Invalid FCStd Document.xml: {error}"))?;
         match event {
             Event::Start(ref e) => match e.local_name().as_ref() {
-                b"Objects" => in_objects = true,
-                b"ObjectData" => in_object_data = true,
-                b"Object" if in_objects && !in_object_data => {
-                    if let (Some(name), Some(kind)) = (xml_attr(e, b"name"), xml_attr(e, b"type")) {
+                "Objects" => in_objects = true,
+                "ObjectData" => in_object_data = true,
+                "Object" if in_objects && !in_object_data => {
+                    if let (Some(name), Some(kind)) = (xml_attr(e, "name"), xml_attr(e, "type")) {
                         types.insert(name, kind);
                     }
                 }
-                b"Object" if in_object_data => {
-                    if let Some(name) = xml_attr(e, b"name") {
+                "Object" if in_object_data => {
+                    if let Some(name) = xml_attr(e, "name") {
                         order.push(name.clone());
                         current = Some(DocumentObject {
                             type_name: types.get(&name).cloned().unwrap_or_default(),
@@ -222,33 +224,33 @@ fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
                         });
                     }
                 }
-                b"Property" if current.is_some() => {
-                    current_prop = xml_attr(e, b"name");
+                "Property" if current.is_some() => {
+                    current_prop = xml_attr(e, "name");
                 }
-                b"PropertyPlacement" if current_prop.as_deref() == Some("Placement") => {
+                "PropertyPlacement" if current_prop.as_deref() == Some("Placement") => {
                     if let Some(obj) = current.as_mut() {
                         obj.placement = parse_property_placement(e);
                     }
                 }
-                b"Bool" if current_prop.as_deref() == Some("Visibility") => {
+                "Bool" if current_prop.as_deref() == Some("Visibility") => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(value) = xml_attr(e, b"value") {
+                        if let Some(value) = xml_attr(e, "value") {
                             obj.visible = value.eq_ignore_ascii_case("true") || value == "1";
                         }
                     }
                 }
-                b"Part" if current_prop.as_deref() == Some("Shape") => {
+                "Part" if current_prop.as_deref() == Some("Shape") => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(file) = xml_attr(e, b"file") {
+                        if let Some(file) = xml_attr(e, "file") {
                             if !file.is_empty() {
                                 obj.shape = Some(file);
                             }
                         }
                     }
                 }
-                b"Link" if current.is_some() => {
+                "Link" if current.is_some() => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(value) = xml_attr(e, b"value") {
+                        if let Some(value) = xml_attr(e, "value") {
                             if !value.is_empty() {
                                 match current_prop.as_deref() {
                                     Some("Tip") => obj.tip = Some(value),
@@ -262,35 +264,35 @@ fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
                 _ => {}
             },
             Event::Empty(ref e) => match e.local_name().as_ref() {
-                b"Object" if in_objects && !in_object_data => {
-                    if let (Some(name), Some(kind)) = (xml_attr(e, b"name"), xml_attr(e, b"type")) {
+                "Object" if in_objects && !in_object_data => {
+                    if let (Some(name), Some(kind)) = (xml_attr(e, "name"), xml_attr(e, "type")) {
                         types.insert(name, kind);
                     }
                 }
-                b"PropertyPlacement" if current_prop.as_deref() == Some("Placement") => {
+                "PropertyPlacement" if current_prop.as_deref() == Some("Placement") => {
                     if let Some(obj) = current.as_mut() {
                         obj.placement = parse_property_placement(e);
                     }
                 }
-                b"Bool" if current_prop.as_deref() == Some("Visibility") => {
+                "Bool" if current_prop.as_deref() == Some("Visibility") => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(value) = xml_attr(e, b"value") {
+                        if let Some(value) = xml_attr(e, "value") {
                             obj.visible = value.eq_ignore_ascii_case("true") || value == "1";
                         }
                     }
                 }
-                b"Part" if current_prop.as_deref() == Some("Shape") => {
+                "Part" if current_prop.as_deref() == Some("Shape") => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(file) = xml_attr(e, b"file") {
+                        if let Some(file) = xml_attr(e, "file") {
                             if !file.is_empty() {
                                 obj.shape = Some(file);
                             }
                         }
                     }
                 }
-                b"Link" if current.is_some() => {
+                "Link" if current.is_some() => {
                     if let Some(obj) = current.as_mut() {
-                        if let Some(value) = xml_attr(e, b"value") {
+                        if let Some(value) = xml_attr(e, "value") {
                             if !value.is_empty() {
                                 match current_prop.as_deref() {
                                     Some("Tip") => obj.tip = Some(value),
@@ -304,16 +306,16 @@ fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
                 _ => {}
             },
             Event::End(ref e) => match e.local_name().as_ref() {
-                b"Objects" => in_objects = false,
-                b"ObjectData" => in_object_data = false,
-                b"Object" if in_object_data => {
+                "Objects" => in_objects = false,
+                "ObjectData" => in_object_data = false,
+                "Object" if in_object_data => {
                     if let Some(obj) = current.take() {
                         if let Some(name) = order.last() {
                             objects.insert(name.clone(), obj);
                         }
                     }
                 }
-                b"Property" => current_prop = None,
+                "Property" => current_prop = None,
                 _ => {}
             },
             Event::Eof => break,
@@ -334,19 +336,19 @@ fn parse_document_xml(xml: &[u8]) -> Result<FreeCadDocument, String> {
 }
 
 fn parse_property_placement(start: &BytesStart<'_>) -> Option<Transform> {
-    let px = xml_attr(start, b"Px")?.parse::<f64>().ok()?;
-    let py = xml_attr(start, b"Py")?.parse::<f64>().ok()?;
-    let pz = xml_attr(start, b"Pz")?.parse::<f64>().ok()?;
-    let q0 = xml_attr(start, b"Q0")
+    let px = xml_attr(start, "Px")?.parse::<f64>().ok()?;
+    let py = xml_attr(start, "Py")?.parse::<f64>().ok()?;
+    let pz = xml_attr(start, "Pz")?.parse::<f64>().ok()?;
+    let q0 = xml_attr(start, "Q0")
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0);
-    let q1 = xml_attr(start, b"Q1")
+    let q1 = xml_attr(start, "Q1")
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0);
-    let q2 = xml_attr(start, b"Q2")
+    let q2 = xml_attr(start, "Q2")
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0);
-    let q3 = xml_attr(start, b"Q3")
+    let q3 = xml_attr(start, "Q3")
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(1.0);
     Some(Transform::from_placement(
