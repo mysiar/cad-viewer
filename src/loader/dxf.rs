@@ -86,6 +86,15 @@ struct Drawing {
 }
 
 pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
+    read(bytes, None, true)
+}
+
+/// Reads all layers or a single one without converting the unit of the drawing.
+pub fn parse_layer(bytes: &[u8], layer: Option<&str>) -> Result<RawMesh, String> {
+    read(bytes, layer, false)
+}
+
+fn read(bytes: &[u8], layer: Option<&str>, convert_unit: bool) -> Result<RawMesh, String> {
     if bytes.is_empty() {
         return Err("The DXF file is empty.".to_owned());
     }
@@ -99,14 +108,17 @@ pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let (drawing, unit_scale) = read_drawing(read_pairs(text)?)?;
 
-    let transform = DAffine3::from_scale(DVec3::splat(unit_scale));
+    let layer = layer.map(str::to_uppercase);
+    let scale = if convert_unit { unit_scale } else { 1.0 };
+    let transform = DAffine3::from_scale(DVec3::splat(scale));
     let mut last_error = None;
     // Some drawings only use their paper space.
     for paper_space in [false, true] {
         let mut output = Output::default();
         let entities = drawing.entities.iter().filter(|entity| {
             let in_paper_space = entity.find(67).is_some_and(|pair| pair.value == "1");
-            in_paper_space == paper_space
+            let wanted = layer.as_ref().is_none_or(|l| entity.name(8) == *l);
+            in_paper_space == paper_space && wanted
         });
         drawing.emit(entities, &transform, 0, &mut output, &mut last_error)?;
         let mesh = output.welder.finish();
