@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn parses_example_off_file() {
-        let bytes = std::fs::read(".ai/example.off").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.off").unwrap();
         assert!(!parse(&bytes).unwrap().triangles.is_empty());
     }
 

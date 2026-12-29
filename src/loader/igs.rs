@@ -1345,9 +1345,9 @@ mod tests {
 
     #[test]
     fn parses_example_igs_file() {
-        let bytes = std::fs::read(".ai/example.igs").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.igs").unwrap();
         let raw = parse(&bytes).unwrap();
-        assert!(raw.triangles.len() > 1000);
+        assert!(raw.triangles.len() > 500);
         let min = raw
             .vertices
             .iter()
@@ -1356,12 +1356,12 @@ mod tests {
             .vertices
             .iter()
             .fold(Vec3::splat(f32::NEG_INFINITY), |acc, value| acc.max(*value));
-        assert!((min.x - 0.0).abs() < 1.0e-3, "min.x = {}", min.x);
-        assert!((min.y - 0.0).abs() < 1.0e-3, "min.y = {}", min.y);
+        assert!((min.x + 50.0).abs() < 1.0e-3, "min.x = {}", min.x);
+        assert!((min.y + 50.0).abs() < 1.0e-3, "min.y = {}", min.y);
         assert!((min.z - 0.0).abs() < 1.0e-3, "min.z = {}", min.z);
-        assert!((max.x - 120.0).abs() < 1.0e-3, "max.x = {}", max.x);
-        assert!((max.y - 80.0).abs() < 1.0e-3, "max.y = {}", max.y);
-        assert!((max.z - 25.0).abs() < 1.0e-3, "max.z = {}", max.z);
+        assert!((max.x - 50.0).abs() < 1.0e-3, "max.x = {}", max.x);
+        assert!((max.y - 50.0).abs() < 1.0e-3, "max.y = {}", max.y);
+        assert!((max.z - 40.0).abs() < 1.0e-3, "max.z = {}", max.z);
         let mut volume = 0.0f64;
         for triangle in &raw.triangles {
             let a = raw.vertices[triangle[0] as usize].as_dvec3();

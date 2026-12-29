@@ -284,8 +284,18 @@ impl Model {
             let mut name = String::new();
             let mut tokens = Vec::new();
             loop {
+                let start = reader.pos;
                 match reader.value()? {
                     None => break,
+                    // Newer versions store the values of a transform as text.
+                    Some((18, _)) if name == "transform" => {
+                        let text = String::from_utf8_lossy(&data[start + 5..reader.pos]);
+                        tokens.extend(
+                            text.split_whitespace()
+                                .map_while(|value| value.parse().ok())
+                                .map(Token::Number),
+                        );
+                    }
                     Some((13 | 14, Token::Word(word))) if tokens.is_empty() => {
                         if !name.is_empty() {
                             name.push('-');
@@ -986,7 +996,7 @@ mod tests {
     #[test]
     fn tessellates_sat_cylinder_without_seam_edges() {
         // Radius 1.5875 and length 100; the side face is bounded by two circles.
-        let text = std::fs::read_to_string(".ai/example.sat").unwrap();
+        let text = std::fs::read_to_string("tests/fixtures/example.sat").unwrap();
         let triangles = Model::from_sat(&text).unwrap().tessellate().unwrap();
         let expected = PI * 1.5875f64.powi(2) * 100.0;
         assert!((volume(&triangles) / expected - 1.0).abs() < 0.01);

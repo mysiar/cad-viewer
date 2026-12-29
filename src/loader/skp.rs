@@ -833,7 +833,7 @@ mod tests {
 
     #[test]
     fn parses_example_skp_file() {
-        let bytes = std::fs::read(".ai/example.skp").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.skp").unwrap();
         assert!(!parse(&bytes).unwrap().is_empty());
     }
 
@@ -853,7 +853,7 @@ mod tests {
     fn rejects_invalid_skp_data() {
         assert!(parse(b"").is_err());
         assert!(parse(b"not a model").is_err());
-        let bytes = std::fs::read(".ai/example.skp").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.skp").unwrap();
         assert!(parse(&bytes[..bytes.len() / 2]).is_err());
     }
 }

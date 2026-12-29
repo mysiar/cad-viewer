@@ -171,7 +171,7 @@ mod tests {
 
     #[test]
     fn parses_example_sldprt_file() {
-        let bytes = std::fs::read(".ai/example.sldprt").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.sldprt").unwrap();
         let mesh = parse(&bytes).unwrap();
         assert!(!mesh.triangles.is_empty());
     }
@@ -189,7 +189,7 @@ mod tests {
         assert!(parse(b"").is_err());
         assert!(parse(b"not a part").is_err());
         assert!(parse(OLE_MAGIC).is_err());
-        let bytes = std::fs::read(".ai/example.sldprt").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.sldprt").unwrap();
         assert!(parse(&bytes[..64]).is_err());
     }
 }

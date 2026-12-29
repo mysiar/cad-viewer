@@ -1238,13 +1238,13 @@ mod tests {
 
     #[test]
     fn parses_example_usdc_file() {
-        let bytes = std::fs::read(".ai/example.usdc").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.usdc").unwrap();
         assert!(!parse(&bytes).unwrap().triangles.is_empty());
     }
 
     #[test]
     fn parses_example_usdz_file() {
-        let bytes = std::fs::read(".ai/example.usdz").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.usdz").unwrap();
         assert!(!parse_package(&bytes).unwrap().triangles.is_empty());
     }
 
@@ -1314,7 +1314,7 @@ mod tests {
         assert!(parse(b"PXR-USDC\0\x08\0\0\0\0\0\0").is_err());
         assert!(parse_package(b"").is_err());
         assert!(parse_package(b"not a zip archive").is_err());
-        let bytes = std::fs::read(".ai/example.usdc").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.usdc").unwrap();
         assert!(parse(&bytes[..bytes.len() / 2]).is_err());
     }
 }

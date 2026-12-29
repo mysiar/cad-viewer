@@ -1658,9 +1658,9 @@ mod tests {
 
     #[test]
     fn parses_example_glb_file() {
-        let bytes = std::fs::read(".ai/example.glb").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.glb").unwrap();
         let raw = parse_glb(&bytes, None).unwrap();
-        assert_eq!(raw.triangles.len(), 12);
+        assert_eq!(raw.triangles.len(), 256);
         assert!(raw.vertices.len() >= 8);
         let min = raw
             .vertices
@@ -1670,19 +1670,19 @@ mod tests {
             .vertices
             .iter()
             .fold(Vec3::splat(f32::NEG_INFINITY), |acc, value| acc.max(*value));
-        assert!((min.x + 0.5).abs() < 1.0e-5);
-        assert!((max.x - 0.5).abs() < 1.0e-5);
-        assert!((min.y + 0.5).abs() < 1.0e-5);
-        assert!((max.y - 0.5).abs() < 1.0e-5);
-        assert!((min.z + 0.5).abs() < 1.0e-5);
-        assert!((max.z - 0.5).abs() < 1.0e-5);
+        assert!((min.x + 8.0).abs() < 1.0e-5);
+        assert!((max.x - 8.0).abs() < 1.0e-5);
+        assert!((min.y + 8.0).abs() < 1.0e-5);
+        assert!((max.y - 8.0).abs() < 1.0e-5);
+        assert!(min.z.abs() < 1.0e-5);
+        assert!((max.z - 18.0).abs() < 1.0e-5);
     }
 
     #[test]
     fn parses_example_gltf_file() {
-        let bytes = std::fs::read(".ai/example.gltf").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.gltf").unwrap();
         let raw = parse_gltf(&bytes, None).unwrap();
-        assert_eq!(raw.triangles.len(), 12);
+        assert_eq!(raw.triangles.len(), 32);
         assert!(raw.vertices.len() >= 8);
     }
 

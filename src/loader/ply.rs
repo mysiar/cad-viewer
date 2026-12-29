@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn parses_example_ply_file() {
-        let bytes = std::fs::read(".ai/example.ply").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.ply").unwrap();
         assert!(!parse(&bytes).unwrap().triangles.is_empty());
     }
 

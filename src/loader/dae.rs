@@ -147,10 +147,9 @@ mod tests {
 
     #[test]
     fn parses_example_dae_file() {
-        if let Ok(bytes) = std::fs::read(".ai/example.dae") {
-            let mesh = parse(&bytes).unwrap();
-            assert!(!mesh.vertices.is_empty());
-            assert!(!mesh.triangles.is_empty());
-        }
+        let bytes = std::fs::read("tests/fixtures/example.dae").unwrap();
+        let mesh = parse(&bytes).unwrap();
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.triangles.is_empty());
     }
 }

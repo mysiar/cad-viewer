@@ -1361,7 +1361,7 @@ mod tests {
 
     #[test]
     fn parses_example_step_file() {
-        let bytes = std::fs::read(".ai/example.step").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.step").unwrap();
         let mesh = parse(&bytes).unwrap();
         assert!(!mesh.triangles.is_empty());
         assert!(volume(&mesh) > 0.0);

@@ -1,0 +1,75 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "cad-viewer generate.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1
+          },
+          "indices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5123,
+      "count": 96,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 18,
+      "type": "VEC3",
+      "min": [
+        -7.0,
+        -7.0,
+        -8
+      ],
+      "max": [
+        7.0,
+        7.0,
+        3
+      ]
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 192,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 192,
+      "byteLength": 216,
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 408,
+      "uri": "data:application/octet-stream;base64,AAACAAEAAAADAAIAAAAEAAMAAAAFAAQAAAAGAAUAAAAHAAYAAAAIAAcAAAABAAgAAQACAAoAAQAKAAkAAgADAAsAAgALAAoAAwAEAAwAAwAMAAsABAAFAA0ABAANAAwABQAGAA4ABQAOAA0ABgAHAA8ABgAPAA4ABwAIABAABwAQAA8ACAABAAkACAAJABAACQAKABEACgALABEACwAMABEADAANABEADQAOABEADgAPABEADwAQABEAEAAJABEAAAAAAAAAAAAAAADBAADgQAAAAAAAAAAAVWSeQFVknkAAAAAAFxb3JQAA4EAAAAAAVWSewFVknkAAAAAAAADgwBcWdyYAAAAAVWSewFVknsAAAAAAkVC5pgAA4MAAAAAAVWSeQFVknsAAAAAAAACAQAAAAAAAAEBA8wQ1QPMENUAAAEBAMjGNJQAAgEAAAEBA8wQ1wPMENUAAAEBAAACAwDIxDSYAAEBA8wQ1wPMENcAAAEBAyslTpgAAgMAAAEBA8wQ1QPMENcAAAEBAAAAAAAAAAAAAAEBA"
+    }
+  ]
+}

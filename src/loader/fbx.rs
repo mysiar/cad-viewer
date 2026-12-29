@@ -888,9 +888,9 @@ mod tests {
 
     #[test]
     fn parses_example_fbx_file() {
-        let bytes = std::fs::read(".ai/example.fbx").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.fbx").unwrap();
         let mesh = parse(&bytes).unwrap();
-        assert_eq!(mesh.triangles.len(), 12);
+        assert_eq!(mesh.triangles.len(), 16);
         assert!(!mesh.vertices.is_empty());
     }
 

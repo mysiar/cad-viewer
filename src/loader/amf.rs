@@ -197,10 +197,9 @@ mod tests {
 
     #[test]
     fn parses_example_amf_file() {
-        if let Ok(bytes) = std::fs::read(".ai/example.amf") {
-            let mesh = parse(&bytes).unwrap();
-            assert!(!mesh.vertices.is_empty());
-            assert!(!mesh.triangles.is_empty());
-        }
+        let bytes = std::fs::read("tests/fixtures/example.amf").unwrap();
+        let mesh = parse(&bytes).unwrap();
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.triangles.is_empty());
     }
 }

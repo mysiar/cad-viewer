@@ -1418,7 +1418,7 @@ mod tests {
 
     #[test]
     fn parses_example_xt_file() {
-        let bytes = std::fs::read(".ai/example.x_t").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.x_t").unwrap();
         let mesh = parse(&bytes).unwrap();
         assert!(!mesh.triangles.is_empty());
         assert_eq!(open_edges(&mesh), 0);

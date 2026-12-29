@@ -27,7 +27,7 @@ mod tests {
 
     #[test]
     fn parses_example_sat_file() {
-        let bytes = std::fs::read(".ai/example.sat").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.sat").unwrap();
         assert!(!parse(&bytes).unwrap().triangles.is_empty());
     }
 

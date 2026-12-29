@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn parses_example_dxf_file() {
-        let bytes = std::fs::read(".ai/example.dxf").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.dxf").unwrap();
         let mesh = parse(&bytes).unwrap();
         assert_eq!(mesh.triangles.len(), 528);
         assert!(!mesh.vertices.is_empty());

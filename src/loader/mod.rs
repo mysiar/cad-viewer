@@ -186,11 +186,11 @@ mod tests {
 
     #[test]
     fn dispatches_fbx_by_extension() {
-        let bytes = std::fs::read(".ai/example.fbx").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.fbx").unwrap();
         let loaded = load_bytes("model.FBX", &bytes).unwrap();
         assert_eq!(loaded.format, ModelFormat::Fbx);
         assert_eq!(loaded.object_count, 1);
-        assert_eq!(loaded.mesh.model_triangle_count, 12);
+        assert_eq!(loaded.mesh.model_triangle_count, 16);
     }
 
     #[test]
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn dispatches_fcstd_by_extension() {
-        let bytes = std::fs::read(".ai/example.FCStd").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.FCStd").unwrap();
         let loaded = load_bytes("model.FCStd", &bytes).unwrap();
         assert_eq!(loaded.format, ModelFormat::FcStd);
         assert_eq!(loaded.object_count, 1);
@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn dispatches_fcstd_lowercase_and_mixed_case_extension() {
-        let bytes = std::fs::read(".ai/example.FCStd").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.FCStd").unwrap();
         for name in ["model.fcstd", "model.fCsTd"] {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::FcStd);
@@ -242,14 +242,14 @@ mod tests {
 
     #[test]
     fn dispatches_gltf_by_extension() {
-        let bytes = std::fs::read(".ai/example.gltf").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.gltf").unwrap();
         for name in ["model.GLTF", "model.gltf", "model.gLtF"] {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::Gltf);
             assert_eq!(loaded.object_count, 1);
-            assert_eq!(loaded.mesh.model_triangle_count, 12);
-            assert!((loaded.mesh.bounds.min.x + 0.5).abs() < 1.0e-5);
-            assert!((loaded.mesh.bounds.max.z - 0.5).abs() < 1.0e-5);
+            assert_eq!(loaded.mesh.model_triangle_count, 32);
+            assert!((loaded.mesh.bounds.min.x + 7.0).abs() < 1.0e-5);
+            assert!((loaded.mesh.bounds.max.z - 3.0).abs() < 1.0e-5);
         }
     }
 
@@ -261,14 +261,14 @@ mod tests {
 
     #[test]
     fn dispatches_glb_by_extension() {
-        let bytes = std::fs::read(".ai/example.glb").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.glb").unwrap();
         for name in ["model.GLB", "model.glb", "model.gLb"] {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::Glb);
             assert_eq!(loaded.object_count, 1);
-            assert_eq!(loaded.mesh.model_triangle_count, 12);
-            assert!((loaded.mesh.bounds.min.x + 0.5).abs() < 1.0e-5);
-            assert!((loaded.mesh.bounds.max.z - 0.5).abs() < 1.0e-5);
+            assert_eq!(loaded.mesh.model_triangle_count, 256);
+            assert!((loaded.mesh.bounds.min.x + 8.0).abs() < 1.0e-5);
+            assert!((loaded.mesh.bounds.max.z - 18.0).abs() < 1.0e-5);
         }
     }
 
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn dispatches_igs_by_extension() {
-        let bytes = std::fs::read(".ai/example.igs").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.igs").unwrap();
         for name in [
             "model.IGS",
             "model.igs",
@@ -291,7 +291,7 @@ mod tests {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::Igs);
             assert_eq!(loaded.object_count, 1);
-            assert!(loaded.mesh.model_triangle_count > 1000);
+            assert!(loaded.mesh.model_triangle_count > 500);
         }
     }
 
@@ -303,19 +303,19 @@ mod tests {
 
     #[test]
     fn dispatches_dwg_by_extension() {
-        let bytes = std::fs::read(".ai/example2.dwg").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.dwg").unwrap();
         for name in ["model.DWG", "model.dwg", "model.dWg"] {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::Dwg);
             assert_eq!(loaded.object_count, 1);
-            assert!(loaded.mesh.line_index_count > 0);
-            assert!(loaded.mesh.is_flat_drawing());
+            assert!(loaded.mesh.model_triangle_count > 0);
+            assert!(!loaded.mesh.is_flat_drawing());
         }
     }
 
     #[test]
     fn dispatches_ipt_by_extension() {
-        let bytes = std::fs::read(".ai/example.ipt").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.ipt").unwrap();
         for name in ["model.IPT", "model.ipt", "model.iPt"] {
             let loaded = load_bytes(name, &bytes).unwrap();
             assert_eq!(loaded.format, ModelFormat::Ipt);
@@ -336,6 +336,35 @@ mod tests {
     }
 
     #[test]
+    fn loads_the_shape_of_each_generated_example() {
+        // Every file written by tests/fixtures/generate.py has a different shape.
+        for (extension, min, max) in [
+            ("3ds", [-1.618, -1.618, -1.618], [1.618, 1.618, 1.618]),
+            ("amf", [0.0, 0.0, 0.0], [12.0, 10.0, 9.0]),
+            ("dae", [-8.09, -9.511, 0.0], [10.0, 9.511, 3.0]),
+            ("dxf", [-25.0, -25.0, -4.949], [25.0, 25.0, 4.949]),
+            ("fbx", [-6.0, 0.0, 0.0], [6.0, 13.0, 15.0]),
+            ("FCStd", [-3.0, -3.464, -7.0], [3.0, 3.464, 16.5]),
+            ("glb", [-8.0, -8.0, 0.0], [8.0, 8.0, 18.0]),
+            ("gltf", [-7.0, -7.0, -8.0], [7.0, 7.0, 3.0]),
+            ("igs", [-50.0, -50.0, 0.0], [50.0, 50.0, 40.0]),
+            ("off", [-10.0, -8.66, 0.0], [10.0, 8.66, 5.0]),
+            ("ply", [-5.0, -5.0, 0.0], [5.0, 5.0, 8.0]),
+            ("step", [0.0, 0.0, 0.0], [120.0, 80.0, 25.0]),
+            ("usdc", [-12.0, -12.0, 0.0], [12.0, 12.0, 4.0]),
+            ("usdz", [-6.0, -6.0, 0.0], [6.0, 6.0, 26.0]),
+        ] {
+            let name = format!("example.{extension}");
+            let bytes = std::fs::read(format!("tests/fixtures/{name}")).unwrap();
+            let bounds = load_bytes(&name, &bytes).unwrap().mesh.bounds;
+            for (value, expected) in [(bounds.min, min), (bounds.max, max)] {
+                let error = (value - glam::Vec3::from(expected)).abs().max_element();
+                assert!(error < 0.01, "{name}: {value} instead of {expected:?}");
+            }
+        }
+    }
+
+    #[test]
     fn dispatches_example_files_by_extension() {
         for (example, names, format) in [
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
@@ -347,7 +376,7 @@ mod tests {
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),
             ("x_t", ["a.x_t", "a.X_T"], ModelFormat::Parasolid),
         ] {
-            let bytes = std::fs::read(format!(".ai/example.{example}")).unwrap();
+            let bytes = std::fs::read(format!("tests/fixtures/example.{example}")).unwrap();
             for name in names {
                 let loaded = load_bytes(name, &bytes).unwrap();
                 assert_eq!(loaded.format, format);

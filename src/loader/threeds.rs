@@ -238,10 +238,9 @@ mod tests {
 
     #[test]
     fn parses_example_3ds_file() {
-        if let Ok(bytes) = std::fs::read(".ai/example.3ds") {
-            let mesh = parse(&bytes).unwrap();
-            assert!(!mesh.vertices.is_empty());
-            assert!(!mesh.triangles.is_empty());
-        }
+        let bytes = std::fs::read("tests/fixtures/example.3ds").unwrap();
+        let mesh = parse(&bytes).unwrap();
+        assert!(!mesh.vertices.is_empty());
+        assert!(!mesh.triangles.is_empty());
     }
 }

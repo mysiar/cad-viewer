@@ -1791,58 +1791,49 @@ mod tests {
     }
 
     #[test]
-    fn parses_example_solid_model() {
-        // A hammer made of 3D faces.
-        let bytes = std::fs::read(".ai/example.dwg").unwrap();
+    fn parses_example_3d_model() {
+        // The case of a keypad with many solids.
+        let bytes = std::fs::read("tests/fixtures/example.dwg").unwrap();
         let mesh = parse(&bytes).unwrap();
-        assert_eq!(mesh.triangles.len(), 9620);
-        assert!(mesh.lines.is_empty());
+        assert!(mesh.triangles.len() > 5000);
         let (min, max) = bounds(&mesh);
-        let size = max - min;
-        assert!((size - Vec3::new(42.766, 29.333, 6.0)).abs().max_element() < 0.01);
+        assert!((max - min).min_element() > 10.0, "{min} {max}");
     }
 
     #[test]
-    fn parses_example_r2000_file() {
-        let bytes = std::fs::read(".ai/example3.dwg").unwrap();
-        let mesh = parse(&bytes).unwrap();
-        // A solid with 28 triangles plus regions, faces, and a polyface mesh.
-        assert_eq!(mesh.triangles.len(), 47);
-        assert!(mesh.lines.len() > 900);
-        let (min, max) = bounds(&mesh);
-        assert_eq!((min.z, max.z), (0.0, 5.0));
-    }
-
-    #[test]
-    fn parses_example_r2007_drawing() {
-        let bytes = std::fs::read(".ai/example2.dwg").unwrap();
-        let mesh = parse(&bytes).unwrap();
-        assert!(mesh.triangles.is_empty());
-        assert!(mesh.lines.len() > 4000);
-        let (min, max) = bounds(&mesh);
-        assert!(min.x >= 0.0 && max.x < 1400.0 && min.y >= 0.0 && max.y < 600.0);
-    }
-
-    #[test]
-    fn parses_example_r2018_helix() {
-        // A helix is a custom class whose number is in the class table.
-        let bytes = std::fs::read(".ai/example4.dwg").unwrap();
-        let mesh = parse(&bytes).unwrap();
-        assert!(mesh.triangles.is_empty());
-        assert_eq!(mesh.lines.len(), 288);
-        let (min, max) = bounds(&mesh);
-        assert!(
-            (max - min - Vec3::new(12.704, 11.939, 1.0))
-                .abs()
-                .max_element()
-                < 0.01
-        );
+    fn parses_example_solids_of_each_version() {
+        for version in ["r2000", "r2004", "r2007", "r2018"] {
+            let bytes = std::fs::read(format!("tests/fixtures/example_{version}.dwg")).unwrap();
+            let mesh = parse(&bytes).unwrap();
+            // A flat region with a radius of 10 at the origin and a moved box.
+            let (min, max) = bounds(&mesh);
+            assert!(
+                (min - Vec3::new(-10.0, -10.0, 0.0)).length() < 0.1,
+                "{version}: min = {min}"
+            );
+            assert!(
+                (max - Vec3::new(92.0, 10.0, 6.0)).length() < 0.1,
+                "{version}: max = {max}"
+            );
+            let volume: f32 = mesh
+                .triangles
+                .iter()
+                .map(|triangle| {
+                    let [a, b, c] = triangle.map(|index| mesh.vertices[index as usize]);
+                    a.dot(b.cross(c)) / 6.0
+                })
+                .sum();
+            assert!(
+                (volume - 12.0 * 8.0 * 6.0).abs() < 0.1,
+                "{version}: volume = {volume}"
+            );
+        }
     }
 
     #[test]
     fn tolerates_damaged_pages() {
         // Must neither panic nor hang, whether or not anything is readable.
-        let bytes = std::fs::read(".ai/example2.dwg").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example_r2007.dwg").unwrap();
         for offset in (0x480..bytes.len()).step_by(bytes.len() / 40) {
             let mut damaged = bytes.clone();
             damaged[offset..]
@@ -1889,7 +1880,7 @@ mod tests {
         for version in [b"AC1015", b"AC1018", b"AC1021", b"AC1032"] {
             assert!(parse(version).is_err());
         }
-        let bytes = std::fs::read(".ai/example2.dwg").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example_r2007.dwg").unwrap();
         assert!(parse(&bytes[..bytes.len() / 2]).is_err());
     }
 }

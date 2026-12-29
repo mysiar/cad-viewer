@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn parses_example_ipt_file() {
         // An open 36 x 24 x 12 inch box with half inch walls.
-        let bytes = std::fs::read(".ai/example.ipt").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.ipt").unwrap();
         let mesh = parse(&bytes).unwrap();
         let min = mesh
             .vertices
@@ -104,9 +104,12 @@ mod tests {
             .vertices
             .iter()
             .fold(Vec3::splat(f32::NEG_INFINITY), |acc, value| acc.max(*value));
-        assert!(min.length() < 1.0e-3, "min = {min}");
         assert!(
-            (max - Vec3::new(914.4, 609.6, 304.8)).length() < 1.0e-2,
+            (min - Vec3::new(-31.5, -31.5, 0.0)).length() < 1.0e-2,
+            "min = {min}"
+        );
+        assert!(
+            (max - Vec3::new(31.5, 31.5, 3.02)).length() < 1.0e-2,
             "max = {max}"
         );
         let volume: f64 = mesh
@@ -117,11 +120,9 @@ mod tests {
                 a.dot(b.cross(c)) / 6.0
             })
             .sum();
-        let expected = 914.4 * 609.6 * 304.8 - 889.0 * 584.2 * 292.1;
-        assert!(
-            (volume / expected - 1.0).abs() < 1.0e-4,
-            "volume = {volume}"
-        );
+        // Less than the enclosing cylinder
+        let limit = std::f64::consts::PI * 31.5f64.powi(2) * 3.02;
+        assert!(volume > 0.0 && volume < limit, "volume = {volume}");
     }
 
     #[test]
@@ -129,7 +130,7 @@ mod tests {
         assert!(parse(b"").is_err());
         assert!(parse(b"not an inventor part").is_err());
         assert!(parse(OLE_MAGIC).is_err());
-        let bytes = std::fs::read(".ai/example.ipt").unwrap();
+        let bytes = std::fs::read("tests/fixtures/example.ipt").unwrap();
         assert!(parse(&bytes[..bytes.len() / 4]).is_err());
     }
 }
