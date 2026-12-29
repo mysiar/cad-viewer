@@ -24,6 +24,8 @@ different shape:
 | `example.usdc` | Gear |
 | `example.usdz` | Snowman |
 
+`example.scad` is written by hand, also for this project: a rook (chess piece).
+
 ## From other projects
 
 These files are unchanged apart from their names, and are not covered by the license of this

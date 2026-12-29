@@ -16,6 +16,7 @@ mod ole;
 mod parasolid;
 mod ply;
 mod sat;
+mod scad;
 mod skp;
 mod sldprt;
 mod step;
@@ -25,7 +26,7 @@ mod threemf;
 mod trim;
 mod usd;
 
-use crate::mesh::RenderMesh;
+use crate::mesh::{RawMesh, RenderMesh};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -42,6 +43,7 @@ pub enum ModelFormat {
     Parasolid,
     Ply,
     Sat,
+    Scad,
     Skp,
     SldPrt,
     Step,
@@ -71,6 +73,7 @@ impl ModelFormat {
             Self::Parasolid => "Parasolid",
             Self::Ply => "PLY",
             Self::Sat => "SAT",
+            Self::Scad => "OpenSCAD",
             Self::Skp => "SKP",
             Self::SldPrt => "SLDPRT",
             Self::Step => "STEP",
@@ -95,6 +98,8 @@ pub struct LoadedModel {
     pub mesh: Arc<RenderMesh>,
     pub format: ModelFormat,
     pub object_count: usize,
+    /// Why a part of the model may be missing.
+    pub warning: Option<String>,
 }
 
 pub fn load_file(path: &Path) -> Result<LoadedModel, String> {
@@ -117,7 +122,29 @@ fn load_bytes_with_base(
     base_dir: Option<&Path>,
 ) -> Result<LoadedModel, String> {
     let lower = name.to_ascii_lowercase();
-    let (raw, format, object_count) = if lower.ends_with(".fcstd") {
+    let (raw, format, object_count, warning) = if lower.ends_with(".scad") {
+        let (raw, warning) = scad::parse(bytes, base_dir)?;
+        (raw, ModelFormat::Scad, 1, warning)
+    } else {
+        let (raw, format, object_count) = parse_model(&lower, bytes, base_dir)?;
+        (raw, format, object_count, None)
+    };
+    let mesh = RenderMesh::from_raw(NEXT_MESH_ID.fetch_add(1, Ordering::Relaxed), raw)?;
+    Ok(LoadedModel {
+        mesh: Arc::new(mesh),
+        format,
+        object_count,
+        warning,
+    })
+}
+
+/// Parses a file by its name in lower case.
+fn parse_model(
+    lower: &str,
+    bytes: &[u8],
+    base_dir: Option<&Path>,
+) -> Result<(RawMesh, ModelFormat, usize), String> {
+    Ok(if lower.ends_with(".fcstd") {
         (fcstd::parse(bytes)?, ModelFormat::FcStd, 1)
     } else if lower.ends_with(".glb") {
         (gltf::parse_glb(bytes, base_dir)?, ModelFormat::Glb, 1)
@@ -167,16 +194,9 @@ fn load_bytes_with_base(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, AMF, DAE, DWG, DXF, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, AMF, DAE, DWG, DXF, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
                 .to_owned(),
         );
-    };
-
-    let mesh = RenderMesh::from_raw(NEXT_MESH_ID.fetch_add(1, Ordering::Relaxed), raw)?;
-    Ok(LoadedModel {
-        mesh: Arc::new(mesh),
-        format,
-        object_count,
     })
 }
 
@@ -369,6 +389,7 @@ mod tests {
         for (example, names, format) in [
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
             ("sat", ["a.sat", "a.SAT"], ModelFormat::Sat),
+            ("scad", ["a.scad", "a.SCAD"], ModelFormat::Scad),
             ("skp", ["a.skp", "a.SKP"], ModelFormat::Skp),
             ("sldprt", ["a.sldprt", "a.SLDPRT"], ModelFormat::SldPrt),
             ("step", ["a.step", "a.STP"], ModelFormat::Step),

@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, AMF XML files, COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, AMF XML files, COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Smooth-shaded solid model with optional triangle wireframe and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=/path/to/model.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.amf`, `.dae`, `.dwg`, `.dxf`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.amf`, `.dae`, `.dwg`, `.dxf`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -89,8 +89,7 @@ make clippy     # cargo clippy -D warnings
 make test       # cargo test
 make fmt        # cargo fmt
 make clean      # cargo clean
-make ghci-tools # install typos and cargo-deny, needed once for make ghci
-make ghci       # run the GitHub Actions checks locally
+make ghci       # run the GitHub Actions checks locally (installs typos and cargo-deny if needed)
 ```
 
 Binary: `target/release/cad-viewer` (or `cad-viewer.exe` on Windows).
@@ -119,6 +118,7 @@ cargo run --release -- /path/to/model.igs
 cargo run --release -- /path/to/model.ipt
 cargo run --release -- /path/to/model.ply
 cargo run --release -- /path/to/model.sat
+cargo run --release -- /path/to/model.scad
 cargo run --release -- /path/to/model.skp
 cargo run --release -- /path/to/model.sldprt
 cargo run --release -- /path/to/model.step
@@ -184,6 +184,11 @@ make run-cad CAD=/path/to/model.3mf # same, explicit target
   and edges are supported; colours and normals are ignored, and point clouds are not displayed. Units
   are assumed to be millimetres.
 - **SAT** — ACIS solid models in text (`.sat`) or binary (`.sab`) form, converted to millimetres.
+- **SCAD** — OpenSCAD models. The program in the file is interpreted by the viewer itself; OpenSCAD is
+  not needed. Files named in `include`, `use`, `import()`, and `surface()` are looked up next to the
+  model, in `OPENSCADPATH`, and in the OpenSCAD library folders. Flat models are shown at z = 0, and
+  the parts marked with `%` or `*` are left out. `text()` uses Liberation Sans or Arial if one of them
+  is installed, and the font of the user interface otherwise.
 - **SKP** — SketchUp models saved by version 7 to 2020. Faces, loose edges, groups, and components are
   shown; hidden entities and layers are skipped. Files of version 2021 or newer have to be saved as an
   older version first. Materials and textures are ignored.
@@ -212,7 +217,7 @@ make run-cad CAD=/path/to/model.3mf # same, explicit target
 | `G` | Toggle ground grid |
 | `Ctrl/Cmd+O` | Open file dialog |
 | `Ctrl/Cmd+R` | Reload current file |
-| Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.amf` / `.dae` / `.dwg` / `.dxf` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |
+| Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.amf` / `.dae` / `.dwg` / `.dxf` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -251,6 +256,7 @@ make run-cad CAD=/path/to/model.3mf # same, explicit target
         ├── parasolid.rs        # Parasolid XT parser (X_T, SLDPRT)
         ├── ply.rs              # Stanford PLY mesh parser
         ├── sat.rs              # ACIS SAT/SAB file loader
+        ├── scad/               # OpenSCAD parser, interpreter, and solid modeling
         ├── skp.rs              # SketchUp model parser
         ├── sldprt.rs           # SOLIDWORKS part container reader
         ├── step.rs             # STEP (ISO 10303-21) parser
@@ -270,6 +276,7 @@ The app shows all bundled license texts in its "Third-Party Library Licenses" wi
 - DWG drawings are shown in their own drawing units, and solids that AutoCAD 2013+ splits into several data store pages (roughly above 256 KB) are skipped
 - STL, OBJ, OFF, and PLY models are assumed to be in millimetres (the formats have no unit metadata)
 - 3MF support covers triangle mesh objects, components, build transforms, and units; materials, textures, and extension geometry are ignored
+- OpenSCAD: colours, `echo()` output, SVG import, `dxf_dim()`, and `dxf_cross()` are not supported, `minkowski()` needs one convex operand per pair of solids, and models that take more than 60 seconds are given up
 - Models are loaded synchronously on the UI thread
 - Single model view; no measurement or section tools yet
 

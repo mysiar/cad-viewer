@@ -27,7 +27,7 @@ endif
 	build release run run-cad run-linux run-macos run-windows \
 	install uninstall \
 	check clippy fmt test clean \
-	ghci ghci-tools ghci-typos ghci-audit ghci-snapshot ghci-lint ghci-test
+	ghci ghci-tools ghci-tool-typos ghci-tool-deny ghci-typos ghci-audit ghci-snapshot ghci-lint ghci-test
 
 help:
 	@echo "Targets:"
@@ -47,7 +47,7 @@ help:
 	@echo "  fmt                    Format code"
 	@echo "  test                   Run tests"
 	@echo "  clean                  Remove build artifacts"
-	@echo "  ghci-tools             Install the tools used by ghci (typos, cargo-deny)"
+	@echo "  ghci-tools             Install the tools used by ghci (ghci does it as well)"
 	@echo "  ghci                   Run the GitHub Actions pull request checks locally"
 	@echo "  ghci-typos             Only the typos check"
 	@echo "  ghci-audit             Only the cargo-deny check"
@@ -139,21 +139,26 @@ CARGO_DENY_VERSION := 0.22.2
 GHCI_DIR := $(CURDIR)/target/ghci
 GHCI_CARGO = cd "$(GHCI_DIR)/src" && CARGO_TARGET_DIR="$(GHCI_DIR)/target" $(CARGO)
 
-ghci-tools:
-	$(CARGO) install --locked typos-cli --version $(TYPOS_VERSION)
-	$(CARGO) install --locked cargo-deny --version $(CARGO_DENY_VERSION)
+# Installs the tools that are missing or have another version than on GitHub
+ghci-tools: ghci-tool-typos ghci-tool-deny
+
+ghci-tool-typos:
+	@[ "$$(typos --version 2>/dev/null)" = "typos-cli $(TYPOS_VERSION)" ] || \
+		$(CARGO) install --locked typos-cli --version $(TYPOS_VERSION)
+
+ghci-tool-deny:
+	@[ "$$(cargo-deny --version 2>/dev/null)" = "cargo-deny $(CARGO_DENY_VERSION)" ] || \
+		$(CARGO) install --locked cargo-deny --version $(CARGO_DENY_VERSION)
 
 # Runs every check even if one fails, then reports failure
 ghci:
 	@$(MAKE) --no-print-directory -k ghci-typos ghci-audit ghci-lint ghci-test
 	@echo "All GitHub Actions checks passed."
 
-ghci-typos:
-	@command -v typos >/dev/null || { echo "typos not found, run: make ghci-tools"; exit 1; }
+ghci-typos: ghci-tool-typos
 	typos
 
-ghci-audit:
-	@command -v cargo-deny >/dev/null || { echo "cargo-deny not found, run: make ghci-tools"; exit 1; }
+ghci-audit: ghci-tool-deny
 	$(CARGO) deny --log-level warn --all-features check
 
 ghci-snapshot:
