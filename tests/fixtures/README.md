@@ -1,0 +1,40 @@
+# Test fixtures
+
+Sample models for the loader tests. Only add files whose source and license are known.
+
+## Generated for this project
+
+Written by `generate.py`, and covered by the license of this project (MIT). Every format has a
+different shape:
+
+| File | Shape |
+| --- | --- |
+| `example.3ds` | Icosahedron |
+| `example.amf` | Stairs |
+| `example.dae` | Five-pointed star |
+| `example.dxf` | Torus |
+| `example.fbx` | House |
+| `example.FCStd` | Hexagon bolt |
+| `example.glb` | Cup |
+| `example.gltf` | Gem |
+| `example.igs` | Pipe flange |
+| `example.off` | Hexagonal prism |
+| `example.ply` | Pyramid |
+| `example.step` | Mounting plate |
+| `example.usdc` | Gear |
+| `example.usdz` | Snowman |
+
+## From other projects
+
+These files are unchanged apart from their names, and are not covered by the license of this
+project. Each `LICENSE.<extension>.txt` has the license text, original name, and commit.
+
+| File | Source | License |
+| --- | --- | --- |
+| `example.dwg` | [Macroboard](https://github.com/KopyTKG/Macroboard) | CC0-1.0 |
+| `example_r2000.dwg`, `example_r2004.dwg`, `example_r2007.dwg`, `example_r2018.dwg` | [BMAS Gauge Blocks](https://github.com/Breen-Machine-Automation-Services-LLC/gauge-blocks-cad) | MIT |
+| `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
+| `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
+| `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |
+| `example.sldprt` | [solidworks-converters](https://github.com/blussyya/solidworks-converters) | Apache-2.0 |
+| `example.x_t` | [SimScale Python SDK](https://github.com/SimScaleGmbH/simscale-python-sdk) | MIT |

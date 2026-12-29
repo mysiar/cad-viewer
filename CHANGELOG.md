@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-27
+
+### Added
+
+- Cross-platform STL and 3MF CAD viewer written in Rust with `eframe/egui` and an OpenGL (`glow`) viewport
+- Binary and ASCII STL loading with vertex welding and smooth per-vertex normals
+- 3MF package loading with external model parts (`p:path`), component hierarchies, build transforms, and unit scaling to millimetres
+- Wavefront OBJ loading with polygon triangulation, positive and negative vertex indices, vertex welding, and smooth normals
+- OBJ support in format detection, file dialog filters, drag & drop, CLI loading, desktop MIME metadata, and documentation
+- DXF loading with proper group-code parsing, `3DFACE` and `SOLID`/`TRACE` triangulation, polyface and 3D polygon mesh support, `$INSUNITS` unit scaling, and DXF support in format detection, the file dialog, and the About dialog
+- FBX loading with binary FBX 7.x node/property parsing (including 64-bit nodes and compressed arrays), polygon triangulation, node hierarchy and geometric transforms, `UnitScaleFactor` conversion, and FBX support in format detection, the file dialog, and the About dialog
+- FCStd loading with ZIP/document XML parsing, visible shape object selection, OpenCASCADE ASCII BREP curve/surface/topology parsing, placement handling, surface tessellation, case-insensitive extension matching, and FCStd support in format detection, the file dialog, and the About dialog
+- GLB loading with GLB chunk and JSON parsing, scene node transforms, accessor and sparse accessor decoding, triangle/strip/fan primitives, case-insensitive extension matching, and GLB support in format detection, the file dialog, and the About dialog
+- GLTF loading with JSON parsing, embedded data URIs and relative external `.bin` buffers, scene node transforms, accessor and sparse accessor decoding, triangle/strip/fan primitives, case-insensitive extension matching, and GLTF support in format detection, the file dialog, and the About dialog
+- IGES loading with fixed-record S/G/D/P/T parsing, directory/parameter entity decoding, 124 transformation matrices, trimmed surface boundaries (142) with lines, circular arcs, and composite curves, tessellation of planes (108) and surfaces of revolution (120), case-insensitive `.igs`/`.iges` extension matching, and IGES support in format detection, the file dialog, and the About dialog
+- IPT loading with OLE2 compound document parsing, Inventor segment decompression, and tessellation of the embedded ACIS/ShapeManager binary boundary representation (planes, cones, cylinders, spheres, tori, B-spline, and helical surfaces), case-insensitive `.ipt` extension matching, and IPT support in format detection, the file dialog, and the About dialog
+- DWG loading for AutoCAD R13 to 2018+ drawings with 3D solids and regions (ACIS text and binary), 3D faces, meshes, filled solids, wireframe curves including helices, block references, and dimensions, case-insensitive `.dwg` extension matching, and DWG support in format detection, the file dialog, and the About dialog
+- DXF lines, arcs, circles, ellipses, splines, helices, polylines, ACIS solids, block references, and dimensions, with hidden layers skipped
+- OFF loading for ASCII and binary Geomview meshes with polygon triangulation and the `C`, `N`, `ST`, and `4` header variants, case-insensitive `.off` extension matching, and OFF support in format detection, the file dialog, and the About dialog
+- PLY loading for ASCII and binary meshes of either byte order, including triangle strips and edges
+- SAT and SAB loading for ACIS solid models
+- SKP loading for SketchUp 7 to 2020 models with faces, loose edges, groups, and components
+- SLDPRT loading for SOLIDWORKS parts through their embedded Parasolid bodies
+- STEP loading for AP203, AP214, and AP242 files with analytic, B-spline, swept, and offset surfaces, tessellated shapes, assemblies, and unit conversion
+- USDC and USDZ loading with meshes, basic shapes, transforms, references, and scene units
+- X_T and X_B loading for Parasolid transmit files with and without an embedded schema
+- PLY, SAT, SKP, SLDPRT, STEP, USDC, USDZ, and X_T support in format detection, the file dialog, the About dialog, and desktop metadata
+- Rendering of wireframe geometry, with 2D drawings opening in a top view
+- Interactive orbit / pan / zoom camera, perspective and orthographic projection, and frame-to-model fit
+- Smooth-shaded solid rendering, optional triangle wireframe overlay, and a generated ground grid
+- Open models via file dialog, command-line argument, drag & drop, or `Ctrl/Cmd+O`; reload with `Ctrl/Cmd+R`
+- Recent files list with configurable limit and optional last-folder memory
+- Settings and window state persisted between runs
+- Built-in third-party license viewer generated at compile time from `Cargo.lock`
+- Makefile with dependency setup, build, run, install/uninstall, clippy, fmt, and test targets
+- Linux desktop entry
+- GitHub Actions CI, release packaging, audit, and typos workflows, plus Dependabot

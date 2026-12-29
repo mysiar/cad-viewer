@@ -1,0 +1,21 @@
+Applies to: example.ipt
+Original name: INV_nist_ftc_11_asme1_2021.ipt (NIST-FTC-CTC-PMI-CAD-models.zip)
+License: public domain in the United States
+
+Source: https://pages.nist.gov/CAD-PMI-Testing/models.html
+Obtained from: https://github.com/patrickiel/solidcraft-autodesk-import (tests/fixtures/nist)
+Commit: 8dfbc470dd66cade1991411f96c5a4cd013fccee
+
+----------
+
+Statement of NIST, as quoted by the project above:
+
+This test system (test cases, CAD models, model verification and validation results) was
+developed at the National Institute of Standards and Technology by employees of the Federal
+Government in the course of their official duties. Pursuant to Title 17 Section 105 of the
+United States Code this test system is not subject to copyright protection and is in the public
+domain. NIST assumes no responsibility for the components of the test system for use by other
+parties and makes no guarantees, expressed or implied, about their quality, reliability, or any
+other characteristic.
+
+https://www.nist.gov/disclaimer
