@@ -16,6 +16,11 @@ PREFIX ?= /usr/local
 SUDO ?= sudo
 BINDIR := $(PREFIX)/bin
 APPDIR := $(PREFIX)/share/applications
+MIMEDIR := $(PREFIX)/share/mime
+# Rebuilds the file type databases if the tools are available
+UPDATE_FILE_TYPES = \
+	if command -v update-mime-database >/dev/null; then $(SUDO) update-mime-database "$(MIMEDIR)"; fi; \
+	if command -v update-desktop-database >/dev/null; then $(SUDO) update-desktop-database "$(APPDIR)"; fi
 UNAME_S := $(shell uname -s 2>/dev/null || echo Windows)
 ifeq ($(OS),Windows_NT)
 UNAME_S := Windows
@@ -40,7 +45,7 @@ help:
 	@echo "  run-linux              Run on Linux. Use: make run-linux CAD=/path/to/model.stl"
 	@echo "  run-macos              Run on macOS. Use: make run-macos CAD=/path/to/model.stl"
 	@echo "  run-windows            Run on Windows (PowerShell). Use: make run-windows CAD=C:\\path\\model.stl"
-	@echo "  install                Install to $(PREFIX) (binary, desktop entry) - Linux, uses sudo"
+	@echo "  install                Install to $(PREFIX) (binary, desktop entry, file types) - Linux, uses sudo"
 	@echo "  uninstall              Remove installed files from $(PREFIX) - Linux, uses sudo"
 	@echo "  check                  Cargo check"
 	@echo "  clippy                 Cargo clippy with -D warnings"
@@ -177,13 +182,16 @@ ghci-test: ghci-snapshot
 # --- System install (Linux) ---
 
 install: build
-	$(SUDO) install -d "$(BINDIR)" "$(APPDIR)"
+	$(SUDO) install -d "$(BINDIR)" "$(APPDIR)" "$(MIMEDIR)/packages"
 	$(SUDO) install -m 755 target/release/cad-viewer "$(BINDIR)/cad-viewer"
 	$(SUDO) install -m 644 cad-viewer.desktop "$(APPDIR)/cad-viewer.desktop"
+	$(SUDO) install -m 644 cad-viewer-mime.xml "$(MIMEDIR)/packages/cad-viewer.xml"
+	@$(UPDATE_FILE_TYPES)
 	@echo "Installed. Launch 'cad-viewer' or use the CAD Viewer entry in the application menu."
 
 uninstall:
-	$(SUDO) rm -f "$(BINDIR)/cad-viewer" "$(APPDIR)/cad-viewer.desktop"
+	$(SUDO) rm -f "$(BINDIR)/cad-viewer" "$(APPDIR)/cad-viewer.desktop" "$(MIMEDIR)/packages/cad-viewer.xml"
+	@if [ -d "$(MIMEDIR)/packages" ]; then $(UPDATE_FILE_TYPES); fi
 
 clean:
 	$(CARGO) clean

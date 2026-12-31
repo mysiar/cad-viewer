@@ -8,5 +8,5 @@ TryExec=cad-viewer
 Icon=applications-graphics
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;Viewer;
-MimeType=model/stl;model/3mf;model/obj;model/vnd.off;model/vnd.collada+xml;image/vnd.dwg;image/vnd.dxf;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;application/x-freecad;model/gltf+json;model/gltf-binary;model/iges;application/vnd.autodesk.inventor.part;model/step;model/ply;application/x-openscad;application/vnd.sketchup.skp;application/sldworks;model/vnd.usdz+zip;model/vnd.parasolid.transmit.text;model/vnd.parasolid.transmit.binary;
+MimeType=model/stl;model/3mf;model/obj;image/x-3ds;application/x-amf;model/vnd.collada+xml;image/vnd.dwg;image/vnd.dxf;application/vnd.autodesk.fbx;application/x-extension-fcstd;model/gltf+json;model/gltf-binary;model/iges;application/vnd.autodesk.inventor.part;model/vnd.off;model/ply;model/x-acis-sat;model/x-acis-sab;application/x-openscad;application/vnd.sketchup.skp;application/sldworks;model/step;model/vnd.usdc;model/vnd.usdz+zip;model/vnd.parasolid.transmit.text;model/vnd.parasolid.transmit.binary;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;application/x-freecad;
 Keywords=cad;3d;stl;3mf;obj;3ds;amf;dae;dwg;dxf;fbx;fcstd;freecad;glb;gltf;iges;igs;ipt;off;ply;sat;acis;scad;openscad;skp;sketchup;sldprt;solidworks;step;stp;usd;usdc;usdz;x_t;parasolid;inventor;autocad;mesh;model;viewer;

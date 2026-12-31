@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- File types opened by CAD Viewer. Keep in sync with MimeType in cad-viewer.desktop. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="model/stl">
+    <comment>STL 3D model</comment>
+    <glob pattern="*.stl"/>
+  </mime-type>
+  <mime-type type="model/3mf">
+    <comment>3MF 3D model</comment>
+    <alias type="application/vnd.ms-3mfdocument"/>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.3mf"/>
+  </mime-type>
+  <mime-type type="model/obj">
+    <comment>Wavefront OBJ 3D model</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.obj"/>
+  </mime-type>
+  <mime-type type="image/x-3ds">
+    <comment>3D Studio model</comment>
+    <!-- The .3ds extension is shared with Nintendo 3DS ROMs, so the content decides -->
+    <magic priority="60">
+      <match type="string" offset="0" value="MM">
+        <match type="little16" offset="6" value="0x0002"/>
+        <match type="little16" offset="6" value="0x3d3d"/>
+      </match>
+    </magic>
+    <glob pattern="*.3ds"/>
+  </mime-type>
+  <mime-type type="application/x-amf">
+    <comment>AMF 3D model</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.amf"/>
+  </mime-type>
+  <mime-type type="model/vnd.collada+xml">
+    <comment>COLLADA 3D model</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.dae"/>
+  </mime-type>
+  <mime-type type="image/vnd.dwg">
+    <comment>AutoCAD DWG drawing</comment>
+    <glob pattern="*.dwg"/>
+  </mime-type>
+  <mime-type type="image/vnd.dxf">
+    <comment>AutoCAD DXF drawing</comment>
+    <glob pattern="*.dxf"/>
+  </mime-type>
+  <mime-type type="application/vnd.autodesk.fbx">
+    <comment>Autodesk FBX 3D model</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="Kaydara FBX Binary"/>
+    </magic>
+    <glob pattern="*.fbx"/>
+  </mime-type>
+  <mime-type type="application/x-extension-fcstd">
+    <comment>FreeCAD document</comment>
+    <alias type="application/x-freecad"/>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.fcstd"/>
+  </mime-type>
+  <mime-type type="model/gltf+json">
+    <comment>glTF 3D model</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.gltf"/>
+  </mime-type>
+  <mime-type type="model/gltf-binary">
+    <comment>Binary glTF 3D model</comment>
+    <glob pattern="*.glb"/>
+  </mime-type>
+  <mime-type type="model/iges">
+    <comment>IGES CAD model</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.igs"/>
+    <glob pattern="*.iges"/>
+  </mime-type>
+  <mime-type type="application/vnd.autodesk.inventor.part">
+    <comment>Autodesk Inventor part</comment>
+    <sub-class-of type="application/x-ole-storage"/>
+    <glob pattern="*.ipt"/>
+  </mime-type>
+  <mime-type type="model/vnd.off">
+    <comment>OFF 3D model</comment>
+    <glob pattern="*.off"/>
+  </mime-type>
+  <mime-type type="model/ply">
+    <comment>PLY 3D model</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="ply\n"/>
+      <match type="string" offset="0" value="ply\r\n"/>
+    </magic>
+    <glob pattern="*.ply"/>
+  </mime-type>
+  <mime-type type="model/x-acis-sat">
+    <comment>ACIS SAT solid model</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.sat"/>
+  </mime-type>
+  <mime-type type="model/x-acis-sab">
+    <comment>ACIS SAB solid model</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="ACIS BinaryFile"/>
+      <match type="string" offset="0" value="ASM BinaryFile"/>
+    </magic>
+    <glob pattern="*.sab"/>
+  </mime-type>
+  <mime-type type="application/x-openscad">
+    <comment>OpenSCAD model</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.scad"/>
+  </mime-type>
+  <mime-type type="application/vnd.sketchup.skp">
+    <comment>SketchUp model</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="\xff\xfe\xff\x0eS\x00k\x00e\x00t\x00c\x00h\x00U\x00p\x00"/>
+    </magic>
+    <glob pattern="*.skp"/>
+  </mime-type>
+  <mime-type type="application/sldworks">
+    <comment>SOLIDWORKS part</comment>
+    <glob pattern="*.sldprt"/>
+  </mime-type>
+  <mime-type type="model/step">
+    <comment>STEP CAD model</comment>
+    <sub-class-of type="text/plain"/>
+    <magic priority="60">
+      <match type="string" offset="0" value="ISO-10303-21;"/>
+    </magic>
+    <glob pattern="*.step"/>
+    <glob pattern="*.stp"/>
+  </mime-type>
+  <mime-type type="model/vnd.usdc">
+    <comment>Binary USD 3D scene</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="PXR-USDC"/>
+    </magic>
+    <glob pattern="*.usdc"/>
+    <glob pattern="*.usd"/>
+  </mime-type>
+  <mime-type type="model/vnd.usdz+zip">
+    <comment>USDZ 3D scene package</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.usdz"/>
+  </mime-type>
+  <mime-type type="model/vnd.parasolid.transmit.text">
+    <comment>Parasolid text model</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.x_t"/>
+  </mime-type>
+  <mime-type type="model/vnd.parasolid.transmit.binary">
+    <comment>Parasolid binary model</comment>
+    <glob pattern="*.x_b"/>
+  </mime-type>
+</mime-info>
