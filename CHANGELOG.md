@@ -5,11 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-31
 
 ### Added
 
-- Linux file type (MIME) definitions for all supported extensions, installed by `make install`, so file managers recognize the files and offer CAD Viewer for them
+- Linux file type (MIME) definitions for all supported extensions, so file managers recognize the files and offer CAD Viewer for them; 3DS models are told apart from Nintendo 3DS ROMs by their content
+- 3DS, AMF, FBX, SAT, SAB, and USD/USDC types, and the FCStd type name used by FreeCAD, in the Linux desktop entry
+- Linux installation instructions in the README, including how to make CAD Viewer the default application for a file type
+- Tests that keep the file type definitions, the desktop entry, and the extensions accepted by the loader in sync
+- STEP assembly and bushing sample models with tests
+
+### Changed
+
+- `make install` also installs the file type definitions and refreshes the MIME and desktop databases; `make uninstall` removes the definitions again
+
+### Fixed
+
+- Round holes covered by folded triangles when the hole had exactly half the diameter of the round face around it, in STEP and the other formats that share the triangulation
 
 ## [1.1.0] - 2026-12-29
 
