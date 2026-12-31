@@ -15,7 +15,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 - Recent files list, with configurable limit and option to remember the last folder
 - Built-in third-party license viewer (generated at compile time from `Cargo.lock`)
 - Settings and window state persisted between runs
-- Keyboard: `Ctrl/Cmd+O` open, `Ctrl/Cmd+R` reload, `Home` reset view, `W` wireframe, `S` shading, `G` grid
+- Keyboard: `Ctrl/Cmd+O` open, `Ctrl/Cmd+R` reload, `Home` reset view, `W` wireframe, `S` shading, `G` grid, `F` flip
 - Mouse: left-drag orbit, right/middle-drag pan, scroll/pinch zoom, double-click reset view
 - Runs on Linux, macOS, and Windows (same codebase)
 
@@ -238,6 +238,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `W` | Toggle wireframe |
 | `S` | Toggle shading |
 | `G` | Toggle ground grid |
+| `F` | Turn the model upside down |
 | `Ctrl/Cmd+O` | Open file dialog |
 | `Ctrl/Cmd+R` | Reload current file |
 | Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |

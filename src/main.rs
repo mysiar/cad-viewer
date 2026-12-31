@@ -117,6 +117,8 @@ struct CadViewerApp {
     wireframe: bool,
     shading: bool,
     show_grid: bool,
+    /// Turns the current model upside down; other files open normally.
+    flipped: bool,
     needs_fit: bool,
     renderer: Arc<Mutex<GlRenderer>>,
     show_about: bool,
@@ -154,6 +156,7 @@ impl CadViewerApp {
             wireframe,
             shading,
             show_grid,
+            flipped: false,
             needs_fit: true,
             renderer,
             show_about: false,
@@ -267,6 +270,11 @@ impl CadViewerApp {
         let absolute = absolute_path(path);
         match load_file(&absolute) {
             Ok(loaded) => {
+                let reloaded = self
+                    .document
+                    .as_ref()
+                    .is_some_and(|doc| doc.path == absolute);
+                self.flipped &= reloaded;
                 let mesh = loaded.mesh.clone();
                 let size = mesh.bounds.size();
                 let name = path
@@ -402,6 +410,7 @@ impl eframe::App for CadViewerApp {
         let mut toggle_wireframe = false;
         let mut toggle_shading = false;
         let mut toggle_grid = false;
+        let mut toggle_flip = false;
 
         ctx.input(|i| {
             if i.modifiers.command && i.key_pressed(egui::Key::O) {
@@ -421,6 +430,9 @@ impl eframe::App for CadViewerApp {
             }
             if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::G) {
                 toggle_grid = true;
+            }
+            if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::F) {
+                toggle_flip = true;
             }
         });
 
@@ -452,6 +464,9 @@ impl eframe::App for CadViewerApp {
         }
         if toggle_grid {
             self.show_grid = !self.show_grid;
+        }
+        if toggle_flip {
+            self.flipped = !self.flipped;
         }
         if let Some(path) = dropped_path {
             self.open_path(&path);
@@ -527,6 +542,7 @@ impl eframe::App for CadViewerApp {
                     ui.checkbox(&mut self.wireframe, "Wireframe");
                     ui.checkbox(&mut self.shading, "Shading");
                     ui.checkbox(&mut self.show_grid, "Show grid");
+                    ui.checkbox(&mut self.flipped, "Flip upside down");
                     ui.checkbox(&mut self.camera.orthographic, "Orthographic projection");
                     ui.separator();
                     if ui.button("Reset view (Home)").clicked() {
@@ -593,6 +609,13 @@ impl eframe::App for CadViewerApp {
                     .clicked()
                 {
                     self.show_grid = !self.show_grid;
+                }
+                if ui
+                    .selectable_label(self.flipped, "Flip")
+                    .on_hover_text("Turn the model upside down (F)")
+                    .clicked()
+                {
+                    self.flipped = !self.flipped;
                 }
                 if ui
                     .selectable_label(self.camera.orthographic, "Orthographic")
@@ -681,6 +704,7 @@ impl eframe::App for CadViewerApp {
                 camera_pos: self.camera.eye(),
                 wireframe: self.wireframe,
                 shading: self.shading,
+                flipped: self.flipped,
                 show_grid: self.show_grid,
             };
             let renderer = Arc::clone(&self.renderer);

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenCASCADE BREP (`.brep`/`.brp`) loading of shapes in text form
 - File dialog filters, About dialog entries, and Linux file types for both formats
 - Shading toggle in the toolbar, the View menu, and with the `S` key; without shading, surfaces have a single color
+- Flip button in the toolbar, the View menu, and with the `F` key, which turns the model upside down to show its underside from above
 - Desktop entry and file type definitions in the Linux release archive
 - BREP, 3MF, STL, and OBJ sample models with tests
 
