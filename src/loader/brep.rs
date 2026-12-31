@@ -1024,7 +1024,7 @@ pub(super) fn newell_normal(points: &[DVec3]) -> DVec3 {
 
 /// Average surface speed along both parameters, used to make triangles well
 /// shaped in 3D rather than in parameter space.
-fn parameter_scale(points: &[LoopPoint], eval: trim::Evaluator<'_>) -> DVec2 {
+pub(super) fn parameter_scale(points: &[LoopPoint], eval: trim::Evaluator<'_>) -> DVec2 {
     let (min, max) = points.iter().fold(
         (DVec2::INFINITY, DVec2::NEG_INFINITY),
         |(min, max), point| (min.min(point.uv), max.max(point.uv)),
@@ -1369,10 +1369,17 @@ impl FaceJob {
 
 /// Tessellates many faces on all processor cores, keeping their order.
 pub(super) fn tessellate_faces(jobs: &[FaceJob]) -> Vec<Triangle> {
+    run_parallel(jobs, FaceJob::run)
+}
+
+pub(super) fn run_parallel<T: Sync>(
+    jobs: &[T],
+    run: impl Fn(&T) -> Vec<Triangle> + Sync,
+) -> Vec<Triangle> {
     const MIN_PARALLEL_FACES: usize = 64;
     let threads = std::thread::available_parallelism().map_or(1, |count| count.get().min(16));
     if threads == 1 || jobs.len() < MIN_PARALLEL_FACES {
-        return jobs.iter().flat_map(FaceJob::run).collect();
+        return jobs.iter().flat_map(run).collect();
     }
     // Costs differ a lot between faces, so threads take one at a time.
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -1383,7 +1390,7 @@ pub(super) fn tessellate_faces(jobs: &[FaceJob]) -> Vec<Triangle> {
             let Some(job) = jobs.get(index) else {
                 return done;
             };
-            done.push((index, job.run()));
+            done.push((index, run(job)));
         }
     };
     let mut results: Vec<(usize, Vec<Triangle>)> = std::thread::scope(|scope| {
@@ -1438,13 +1445,18 @@ pub(super) fn tessellate_face(
 }
 
 fn join_edges(edges: &[(usize, Vec<DVec3>)]) -> Vec<DVec3> {
+    let all = || edges.iter().flat_map(|(_, points)| points);
+    let size = all().fold(0.0, |size: f64, p| size.max(p.abs().max_element()));
+    // Edges may end in the same vertex with different rounding. Two corners
+    // there would lead to triangles without a width.
+    let same = |a: &DVec3, b: &DVec3| a.distance(*b) <= size * 1.0e-10;
     let mut points: Vec<DVec3> = Vec::new();
-    for point in edges.iter().flat_map(|(_, points)| points) {
-        if points.last() != Some(point) {
+    for point in all() {
+        if !points.last().is_some_and(|last| same(last, point)) {
             points.push(*point);
         }
     }
-    while points.len() > 1 && points.first() == points.last() {
+    while points.len() > 1 && same(&points[0], &points[points.len() - 1]) {
         points.pop();
     }
     points

@@ -74,6 +74,8 @@ pub struct FrameParams {
     pub view_proj: Mat4,
     pub camera_pos: Vec3,
     pub wireframe: bool,
+    /// Draws surfaces in a single colour when off.
+    pub shading: bool,
     pub show_grid: bool,
 }
 
@@ -382,7 +384,8 @@ impl GlRenderer {
             );
 
             gl.disable(glow::BLEND);
-            set_material(gl, &uniforms, MODEL_COLOR, 1.0, 0, 0.0);
+            let mode = i32::from(!frame.shading);
+            set_material(gl, &uniforms, MODEL_COLOR, 1.0, mode, 0.0);
             gl.draw_elements(
                 glow::TRIANGLES,
                 uploaded.triangle_count,

@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Autodesk Fusion 360 (`.f3d`) loading: finished bodies of all components with their positions, unit conversion, and hidden bodies left out, with a warning in the status bar if positions or components could not be read
+- OpenCASCADE BREP (`.brep`/`.brp`) loading of shapes in text form
+- File dialog filters, About dialog entries, and Linux file types for both formats
+- Shading toggle in the toolbar, the View menu, and with the `S` key; without shading, surfaces have a single color
+- Desktop entry and file type definitions in the Linux release archive
+- BREP, 3MF, STL, and OBJ sample models with tests
+
+### Fixed
+
+- Smeared shading on flat faces next to edges in all formats: only curved surfaces are smoothed now, and edges stay sharp
+- Missing, folded, or wrongly filled faces in FCStd files: the edges stored in the parameters of each surface are now used, which also covers seams, poles, repeated edges, and holes that touch their outline
+- FCStd files with shapes in version 3 of the BREP format, or with internal and external shapes, which did not open
+
+### Known issues
+
+- Fusion 360 designs: modelled threads and some curved faces are missing, some hidden bodies are still shown, and parts of large assemblies can be out of place
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

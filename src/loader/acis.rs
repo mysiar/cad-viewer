@@ -398,7 +398,12 @@ impl Model {
 
     /// Tessellates all bodies in model units, with body transforms applied.
     pub fn tessellate(&self) -> Result<Vec<Triangle>, String> {
-        let mut triangles = Vec::new();
+        Ok(self.tessellate_bodies()?.concat())
+    }
+
+    /// Like `tessellate`, but keeps the bodies apart.
+    pub fn tessellate_bodies(&self) -> Result<Vec<Vec<Triangle>>, String> {
+        let mut bodies = Vec::new();
         let mut last_error = None;
         for body in self.records.iter().filter(|record| record.is("body")) {
             let mut fields = body.fields();
@@ -407,6 +412,7 @@ impl Model {
             let lump = fields.reference();
             let _wire = fields.reference();
             let transform = self.transform(fields.reference());
+            let mut triangles = Vec::new();
             for face in self.body_faces(lump) {
                 let first = triangles.len();
                 if let Err(error) = self.tessellate_face(face, &mut triangles) {
@@ -419,10 +425,11 @@ impl Model {
                     triangles[first..].iter_mut().for_each(|t| t.swap(1, 2));
                 }
             }
+            bodies.push(triangles);
         }
         match last_error {
-            Some(error) if triangles.is_empty() => Err(error),
-            _ => Ok(triangles),
+            Some(error) if bodies.iter().all(Vec::is_empty) => Err(error),
+            _ => Ok(bodies),
         }
     }
 

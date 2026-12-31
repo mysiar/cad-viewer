@@ -168,25 +168,18 @@ impl RenderMesh {
             return Err("The file does not contain any mesh geometry.".to_owned());
         }
 
-        let mut normals = vec![Vec3::ZERO; raw.vertices.len()];
         let mut used = vec![false; raw.vertices.len()];
         let mut bounds_min = Vec3::splat(f32::INFINITY);
         let mut bounds_max = Vec3::splat(f32::NEG_INFINITY);
 
         for triangle in &raw.triangles {
-            let Some(points) = triangle_points(&raw.vertices, *triangle) else {
+            if triangle_points(&raw.vertices, *triangle).is_none() {
                 return Err("Mesh contains an out-of-range triangle index.".to_owned());
-            };
+            }
             for &index in triangle {
                 used[index as usize] = true;
                 bounds_min = bounds_min.min(raw.vertices[index as usize]);
                 bounds_max = bounds_max.max(raw.vertices[index as usize]);
-            }
-            let normal = (points[1] - points[0]).cross(points[2] - points[0]);
-            if normal.length_squared() > 0.0 && normal.is_finite() {
-                for &index in triangle {
-                    normals[index as usize] += normal;
-                }
             }
         }
 
@@ -203,25 +196,13 @@ impl RenderMesh {
             return Err("The file does not contain any valid mesh geometry.".to_owned());
         }
 
-        let mut vertices: Vec<Vertex> = raw
-            .vertices
-            .iter()
-            .enumerate()
-            .map(|(index, position)| {
-                let normal = normals[index].normalize_or(Vec3::Z);
-                Vertex {
-                    position: [position.x, position.y, position.z],
-                    normal: [normal.x, normal.y, normal.z],
-                }
-            })
-            .collect();
-
+        let (mut vertices, corners) = shade_corners(&raw);
         let triangle_count = raw.triangles.len();
         let mut indices = Vec::with_capacity(triangle_count * 9 + 128);
-        for triangle in &raw.triangles {
+        for triangle in &corners {
             indices.extend_from_slice(triangle);
         }
-        for triangle in &raw.triangles {
+        for triangle in &corners {
             indices.extend_from_slice(&[
                 triangle[0],
                 triangle[1],
@@ -232,7 +213,16 @@ impl RenderMesh {
             ]);
         }
         let mesh_edge_index_count = triangle_count * 6;
-        indices.extend(raw.lines.iter().flatten());
+        let mut line_vertices = HashMap::new();
+        for &index in raw.lines.iter().flatten() {
+            indices.push(*line_vertices.entry(index).or_insert_with(|| {
+                vertices.push(Vertex {
+                    position: raw.vertices[index as usize].to_array(),
+                    normal: [0.0, 0.0, 1.0],
+                });
+                vertices.len() as u32 - 1
+            }));
+        }
         let line_index_count = raw.lines.len() * 2;
         let grid_start = indices.len();
         indices.extend(build_grid(bounds_min, bounds_max, &mut vertices));
@@ -277,6 +267,78 @@ impl RenderMesh {
         let size = self.bounds.size();
         self.model_triangle_count == 0 && size.z <= size.x.max(size.y) * 1.0e-3
     }
+}
+
+/// Gives every triangle corner a normal that is only smoothed over neighbours
+/// at a small angle, so that curved surfaces look smooth and edges stay sharp.
+fn shade_corners(raw: &RawMesh) -> (Vec<Vertex>, Vec<[u32; 3]>) {
+    /// Cosine of 35 degrees.
+    const SMOOTH_COS: f32 = 0.819;
+    /// Comparing all pairs around a vertex takes too long above this.
+    const MAX_NEIGHBOURS: usize = 1024;
+
+    // The triangles around every vertex, as ranges of one list.
+    let mut starts = vec![0usize; raw.vertices.len() + 1];
+    for &index in raw.triangles.iter().flatten() {
+        starts[index as usize + 1] += 1;
+    }
+    for index in 1..starts.len() {
+        starts[index] += starts[index - 1];
+    }
+    let mut next = starts.clone();
+    // The face normal, and its weight: the angle of the triangle at the vertex.
+    let mut around = vec![(Vec3::ZERO, 0.0f32); raw.triangles.len() * 3];
+    let mut faces = Vec::with_capacity(raw.triangles.len());
+    for triangle in &raw.triangles {
+        let points = triangle.map(|index| raw.vertices[index as usize]);
+        let [a, b, c] = points.map(|point| point.as_dvec3());
+        let normal = (b - a).cross(c - a).normalize_or_zero().as_vec3();
+        faces.push(normal);
+        for corner in 0..3 {
+            let point = points[corner];
+            let to_next = (points[(corner + 1) % 3] - point).normalize_or_zero();
+            let to_last = (points[(corner + 2) % 3] - point).normalize_or_zero();
+            let angle = to_next.dot(to_last).clamp(-1.0, 1.0).acos();
+            let slot = &mut next[triangle[corner] as usize];
+            around[*slot] = (normal, angle);
+            *slot += 1;
+        }
+    }
+
+    let mut vertices: Vec<Vertex> = Vec::with_capacity(raw.vertices.len());
+    let mut lookup: HashMap<(u32, [i16; 3]), u32> = HashMap::with_capacity(raw.vertices.len());
+    let corners = raw
+        .triangles
+        .iter()
+        .zip(&faces)
+        .map(|(triangle, &face)| {
+            triangle.map(|index| {
+                let neighbours = &around[starts[index as usize]..starts[index as usize + 1]];
+                let mut normal = face;
+                if neighbours.len() <= MAX_NEIGHBOURS {
+                    normal = neighbours
+                        .iter()
+                        .filter(|(other, _)| other.dot(face) >= SMOOTH_COS)
+                        .map(|(other, weight)| *other * *weight)
+                        .sum::<Vec3>()
+                        .normalize_or(face);
+                }
+                let normal = normal.normalize_or(Vec3::Z);
+                let key = (normal * 10_000.0)
+                    .round()
+                    .to_array()
+                    .map(|value| value as i16);
+                *lookup.entry((index, key)).or_insert_with(|| {
+                    vertices.push(Vertex {
+                        position: raw.vertices[index as usize].to_array(),
+                        normal: normal.to_array(),
+                    });
+                    vertices.len() as u32 - 1
+                })
+            })
+        })
+        .collect();
+    (vertices, corners)
 }
 
 fn triangle_points(vertices: &[Vec3], triangle: [u32; 3]) -> Option<[Vec3; 3]> {
@@ -389,6 +451,58 @@ mod tests {
         assert_eq!(&mesh.indices[3..9], &[0, 1, 1, 2, 2, 0]);
         assert_eq!(mesh.edge_index_start(), 3);
         assert_eq!(mesh.grid_index_start(), 9);
+    }
+
+    /// The sides of a prism around the z axis, with triangles for both ends.
+    fn prism(sides: u32) -> RenderMesh {
+        let point = |side: u32, z: f32| {
+            let angle = (side % sides) as f32 / sides as f32 * std::f32::consts::TAU;
+            Vec3::new(angle.cos(), angle.sin(), z)
+        };
+        let mut welder = MeshWelder::new();
+        for side in 0..sides {
+            let (a, b) = (point(side, 0.0), point(side + 1, 0.0));
+            let (c, d) = (point(side, 9.0), point(side + 1, 9.0));
+            for triangle in [
+                [a, b, d],
+                [a, d, c],
+                [Vec3::ZERO, b, a],
+                [c, d, Vec3::Z * 9.0],
+            ] {
+                welder.add_triangle(triangle).unwrap();
+            }
+        }
+        RenderMesh::from_raw(1, welder.finish()).unwrap()
+    }
+
+    fn model_normals(mesh: &RenderMesh) -> Vec<(Vec3, Vec3)> {
+        mesh.indices[..mesh.triangle_index_count()]
+            .iter()
+            .map(|index| mesh.vertices[*index as usize])
+            .map(|v| (Vec3::from(v.position), Vec3::from(v.normal)))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_edges_sharp() {
+        let mesh = prism(4);
+        assert_eq!(mesh.model_vertex_count, 10);
+        for corners in model_normals(&mesh).chunks(3) {
+            let [(a, _), (b, _), (c, _)] = corners[..] else {
+                unreachable!()
+            };
+            let face = (b - a).cross(c - a).normalize();
+            assert!(corners.iter().all(|(_, n)| n.dot(face) > 0.9999));
+        }
+    }
+
+    #[test]
+    fn smooths_curved_surfaces_up_to_their_edges() {
+        for (position, normal) in model_normals(&prism(48)) {
+            let radial = position.truncate().extend(0.0);
+            let flat = normal.z.abs() > 0.9999;
+            assert!(flat || normal.dot(radial) > 0.9999, "{position} {normal}");
+        }
     }
 
     #[test]

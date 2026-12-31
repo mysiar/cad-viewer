@@ -118,6 +118,11 @@ HOUSE = prism([(-6.0, 0.0), (6.0, 0.0), (6.0, 8.0), (0.0, 13.0), (-6.0, 8.0)], 1
 GEM = revolve([(0, -8), (7, 0), (4, 3), (0, 3)], 8)
 CUP = revolve([(0, 0), (6, 0), (8, 18), (7, 18), (5, 2), (0, 2)], 32)
 TORUS = revolve([(20 + 5 * x, 5 * y) for x, y in polar(11, lambda i: 1.0)], 24)
+CROSS = star_prism([(4, -4), (12, -4), (12, 4), (4, 4), (4, 12), (-4, 12), (-4, 4), (-12, 4),
+                    (-12, -4), (-4, -4), (-4, -12), (4, -12)], 5.0)
+PAWN = revolve([(0, 0), (8, 0), (8, 3), (4, 6), (3, 14), (5, 15), (3, 16), (5, 19), (5, 22),
+                (3, 25), (0, 26)], 24)
+RING = revolve([(6, 0), (10, 0), (10, 6), (6, 6)], 6)
 GEAR = star_prism(polar(48, lambda i: 12.0 if i % 4 < 2 else 9.5), 4.0)
 
 
@@ -184,6 +189,80 @@ def text_meshes():
   <scene><instance_visual_scene url="#scene"/></scene>
 </COLLADA>
 """)
+
+
+def stl():
+    points, faces = CROSS
+    triangles = triangulate(faces)
+    data = b"cad-viewer sample".ljust(80, b" ") + struct.pack("<I", len(triangles))
+    for triangle in triangles:
+        # Without a normal, programs use the order of the corners.
+        corners = [value for index in triangle for value in points[index]]
+        data += struct.pack("<12fH", 0, 0, 0, *corners, 0)
+    (OUT / "example.stl").write_bytes(data)
+
+
+def obj():
+    points, faces = PAWN
+    lines = ["# cad-viewer sample", "o pawn"]
+    lines += ["v %.6g %.6g %.6g" % p for p in points]
+    lines += ["f " + " ".join(str(index + 1) for index in face) for face in faces]
+    (OUT / "example.obj").write_text("\n".join(lines) + "\n")
+
+
+def threemf():
+    """Two copies of one object in a separate part, as slicers like Bambu Studio write it."""
+    points, faces = RING
+    header = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    model = header + (
+        '<model unit="millimeter" requiredextensions="p"'
+        ' xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"'
+        ' xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">\n'
+        "%s</model>\n"
+    )
+    vertices = "".join('<vertex x="%.6g" y="%.6g" z="%.6g"/>\n' % p for p in points)
+    triangles = "".join('<triangle v1="%d" v2="%d" v3="%d"/>\n' % t for t in triangulate(faces))
+    part = (
+        '<resources>\n<object id="1" type="model">\n<mesh>\n'
+        f"<vertices>\n{vertices}</vertices>\n<triangles>\n{triangles}</triangles>\n"
+        "</mesh>\n</object>\n</resources>\n<build/>\n"
+    )
+    c, s = math.cos(math.pi / 6), math.sin(math.pi / 6)
+    root = (
+        '<resources>\n<object id="2" type="model">\n<components>\n'
+        '<component p:path="/3D/Objects/object_1.model" objectid="1"/>\n'
+        "</components>\n</object>\n</resources>\n<build>\n"
+        '<item objectid="2" transform="1 0 0 0 1 0 0 0 1 100 100 0"/>\n'
+        f'<item objectid="2" transform="{c:.6f} {s:.6f} 0 {-s:.6f} {c:.6f} 0 0 0 1 100 100 6"/>\n'
+        "</build>\n"
+    )
+
+    def relationships(target):
+        return header + (
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+            f'<Relationship Target="{target}" Id="rel-1"'
+            ' Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n'
+            "</Relationships>\n"
+        )
+
+    types = header + (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+        '<Default Extension="rels"'
+        ' ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+        '<Default Extension="model"'
+        ' ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n'
+        "</Types>\n"
+    )
+    with zipfile.ZipFile(OUT / "example.3mf", "w") as archive:
+        for name, text in [
+            ("[Content_Types].xml", types),
+            ("_rels/.rels", relationships("/3D/3dmodel.model")),
+            ("3D/3dmodel.model", model % root),
+            ("3D/_rels/3dmodel.model.rels", relationships("/3D/Objects/object_1.model")),
+            ("3D/Objects/object_1.model", model % part),
+        ]:
+            # A fixed date keeps the file the same every time.
+            archive.writestr(zipfile.ZipInfo(name), text, zipfile.ZIP_DEFLATED)
 
 
 def gltf_document(points, faces):
@@ -428,6 +507,9 @@ def usd():
 
 if __name__ == "__main__":
     text_meshes()
+    stl()
+    obj()
+    threemf()
     gltf()
     studio_3ds()
     fbx()
