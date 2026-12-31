@@ -251,15 +251,17 @@ fn ear_clip(points: &[LoopPoint], ring: &[usize]) -> Vec<[usize; 3]> {
             let (p, n) = (previous[position], next[position]);
             let (a, b, c) = (uv(p), uv(position), uv(n));
             let corners = [ring[p], ring[position], ring[n]];
+            // Corners on the outline of the ear block it as well, also if they are
+            // slightly outside due to rounding: cutting it would pinch the polygon.
             reflex.iter().all(|&other| {
                 let q = uv(other);
                 corners.contains(&ring[other])
                     || q == a
                     || q == b
                     || q == c
-                    || cross(a, b, q) < 0.0
-                    || cross(b, c, q) < 0.0
-                    || cross(c, a, q) < 0.0
+                    || cross(a, b, q) < -epsilon
+                    || cross(b, c, q) < -epsilon
+                    || cross(c, a, q) < -epsilon
             })
         };
 
@@ -495,6 +497,37 @@ mod tests {
         assert!(triangles
             .iter()
             .all(|[a, b, c]| (*b - *a).cross(*c - *a).z >= 0.0));
+    }
+
+    #[test]
+    fn keeps_concentric_holes_open() {
+        // Chords of the outer circle touch the hole if it has half the radius.
+        for count in [6, 12, 24, 48, 96] {
+            for (radius, phase) in [(5.0, 0.0), (5.0, 0.03), (8.0, 0.0), (2.0, 0.0)] {
+                for center in [0.0, 123.4] {
+                    let circle = |radius: f64, step: f64, phase: f64| {
+                        let points: Vec<_> = (0..count)
+                            .map(|i| {
+                                let angle = step * f64::from(i) * std::f64::consts::TAU
+                                    / f64::from(count)
+                                    + phase;
+                                (center + radius * angle.cos(), radius * angle.sin())
+                            })
+                            .collect();
+                        flat(&points)
+                    };
+                    let outer = circle(10.0, 1.0, 0.0);
+                    let hole = circle(radius, -1.0, phase);
+                    let triangles = triangulate(&outer, &[hole], DVec2::ONE, None);
+                    assert!(
+                        triangles
+                            .iter()
+                            .all(|[a, b, c]| (*b - *a).cross(*c - *a).z >= -1.0e-9),
+                        "folded triangles: {count} points, radius {radius}, phase {phase}, center {center}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -26,9 +26,13 @@ different shape:
 
 `example.scad` is written by hand, also for this project: a rook (chess piece).
 
+`example_bushing.stp` is not written by `generate.py` either, but is original work for this project
+too: a hexagonal bushing with a hole of exactly half the diameter of the face around it.
+
 ## From other projects
 
-These files are unchanged apart from their names, and are not covered by the license of this
+These files are unchanged apart from their names, except for `example.stp`, which was exported from
+the original FreeCAD document. They are not covered by the license of this
 project. Each `LICENSE.<extension>.txt` has the license text, original name, and commit.
 
 | File | Source | License |
@@ -39,4 +43,5 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
 | `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |
 | `example.sldprt` | [solidworks-converters](https://github.com/blussyya/solidworks-converters) | Apache-2.0 |
+| `example.stp` | [FreeCAD](https://github.com/FreeCAD/FreeCAD) assembly example | CC-BY-4.0 |
 | `example.x_t` | [SimScale Python SDK](https://github.com/SimScaleGmbH/simscale-python-sdk) | MIT |

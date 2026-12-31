@@ -1368,6 +1368,35 @@ mod tests {
     }
 
     #[test]
+    fn parses_example_stp_file() {
+        // An assembly of 52 solids with nested placements
+        let bytes = std::fs::read("tests/fixtures/example.stp").unwrap();
+        let mesh = parse(&bytes).unwrap();
+        assert_eq!(open_edges(&mesh), 0);
+        // Volume according to FreeCAD
+        let expected = 8_265_361.7;
+        assert!((volume(&mesh) - expected).abs() < expected * 0.002);
+    }
+
+    #[test]
+    fn keeps_the_hole_of_the_bushing_open() {
+        let bytes = std::fs::read("tests/fixtures/example_bushing.stp").unwrap();
+        let mesh = parse(&bytes).unwrap();
+        assert_eq!(open_edges(&mesh), 0);
+        // Hexagon of 30 x 8 mm, boss of 20 x 12 mm, and a through hole of 10 x 20 mm
+        let expected = 3.0_f64.sqrt() / 2.0 * 900.0 * 8.0 + std::f64::consts::PI * 700.0;
+        assert!((volume(&mesh) - expected).abs() < expected * 0.002);
+        // Folded triangles could cover the hole without changing the volume
+        let covers_hole = mesh.triangles.iter().any(|triangle| {
+            let [a, b, c] = triangle.map(|i| mesh.vertices[i as usize].as_dvec3().truncate());
+            let point = glam::DVec2::new(0.13, 0.17);
+            let sides = [(a, b), (b, c), (c, a)].map(|(p, q)| (q - p).perp_dot(point - p));
+            sides.iter().all(|&side| side > 0.0) || sides.iter().all(|&side| side < 0.0)
+        });
+        assert!(!covers_hole);
+    }
+
+    #[test]
     fn tessellates_analytic_and_swept_sides() {
         let cylinder = std::f64::consts::PI * 160.0;
         let cone = std::f64::consts::PI * 10.0 / 3.0 * (16.0 + 8.0 + 4.0);

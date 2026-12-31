@@ -135,6 +135,21 @@ make run CAD=/path/to/model.stl     # open a file
 make run-cad CAD=/path/to/model.3mf # same, explicit target
 ```
 
+## Install (Linux)
+
+```bash
+make install    # do not prefix with sudo; it is used only for copying the files
+make uninstall
+```
+
+This installs the binary, the desktop entry, and the file types of all supported extensions to
+`/usr/local` (change it with `PREFIX=`), so that file managers offer CAD Viewer for them. To make it
+the default application for a type, for example STEP:
+
+```bash
+xdg-mime default cad-viewer.desktop model/step
+```
+
 ## Supported formats
 
 - **STL** — binary and ASCII. Units are assumed to be millimetres.
@@ -229,6 +244,7 @@ make run-cad CAD=/path/to/model.3mf # same, explicit target
 ├── LICENSE
 ├── README.md
 ├── cad-viewer.desktop          # Linux desktop entry
+├── cad-viewer-mime.xml         # Linux file types (MIME) of the supported extensions
 ├── deny.toml / _typos.toml     # cargo-deny and typos configuration
 ├── .github/                    # CI, release, audit, typos workflows, dependabot
 ├── tests/fixtures             # sample models for the tests, with sources and licenses
