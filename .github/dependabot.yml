@@ -8,6 +8,11 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    ignore:
+      # Has to be the version used by egui, otherwise two versions are compiled in.
+      # Update it together with egui.
+      - dependency-name: "skrifa"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
