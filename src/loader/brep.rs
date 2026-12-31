@@ -85,6 +85,46 @@ impl Helix {
         (self.a * t.cos() + self.b * t.sin()).normalize_or(DVec3::X)
     }
 
+    /// The direction of `HelixBand` lines at `t`.
+    fn line(&self, t: f64, line: DVec3) -> DVec3 {
+        (self.a * t.cos() + self.b * t.sin()) * line.x
+            + (self.b * t.cos() - self.a * t.sin()) * line.y
+            + self.axis * line.z
+    }
+
+    /// Parameters of the closest point on a `HelixBand`.
+    fn project_band(&self, point: DVec3, line: DVec3, range: (f64, f64)) -> DVec2 {
+        let offset = point - self.center;
+        let along = |direction: DVec3| offset.dot(direction) / direction.length_squared();
+        let around = along(self.b).atan2(along(self.a));
+        let mut best = DVec2::new(range.0, around);
+        // Lines that do not point to the axis reach the point at another angle.
+        for _ in 0..4 {
+            let angle = around - (line.y * best.x).atan2(1.0 + line.x * best.x);
+            let first = ((self.range.0 - angle) / TAU).floor() as i64;
+            let last = ((self.range.1 - angle) / TAU).ceil() as i64;
+            let mut distance = f64::INFINITY;
+            for turn in first..=last.min(first + 100_000) {
+                let t = angle + turn as f64 * TAU;
+                if t < self.range.0 - 1.0 || t > self.range.1 + 1.0 {
+                    continue;
+                }
+                let (start, direction) = (self.eval(t), self.line(t, line));
+                let u = (point - start).dot(direction) / direction.length_squared();
+                let limited = u.clamp(range.0.min(range.1), range.1.max(range.0));
+                let error = point.distance_squared(start + direction * limited);
+                if error < distance {
+                    distance = error;
+                    best = DVec2::new(u, t);
+                }
+            }
+            if line.y == 0.0 {
+                break;
+            }
+        }
+        best
+    }
+
     /// The parameter whose half-plane contains `point`, on the closest turn.
     fn project(&self, point: DVec3) -> f64 {
         let offset = point - self.center;
@@ -433,6 +473,14 @@ pub(super) enum SurfaceKind {
         helix: Helix,
         radius: f64,
     },
+    /// A straight line that moves along a helix, such as the side of a thread.
+    HelixBand {
+        helix: Helix,
+        /// Direction in multiples of the radius away from the axis and around
+        /// it, and as a length along the axis.
+        line: DVec3,
+        range: (f64, f64),
+    },
 }
 
 pub(super) struct SplineSurface {
@@ -704,6 +752,9 @@ impl Surface {
             SurfaceKind::HelixTube { helix, radius } => {
                 Some(helix.eval(v) + (helix.axis * u.sin() - helix.radial(v) * u.cos()) * *radius)
             }
+            SurfaceKind::HelixBand { helix, line, .. } => {
+                Some(helix.eval(v) + helix.line(v, *line) * u)
+            }
         }
     }
 
@@ -769,12 +820,15 @@ impl Surface {
                 let u = offset.dot(helix.axis).atan2(-offset.dot(helix.radial(v)));
                 Some((DVec2::new(u, v), false))
             }
+            SurfaceKind::HelixBand { helix, line, range } => {
+                Some((helix.project_band(point, *line, *range), false))
+            }
         }
     }
 
     fn periods(&self) -> [Option<f64>; 2] {
         match &self.kind {
-            SurfaceKind::Plane { .. } => [None, None],
+            SurfaceKind::Plane { .. } | SurfaceKind::HelixBand { .. } => [None, None],
             SurfaceKind::Cone { .. }
             | SurfaceKind::Sphere { .. }
             | SurfaceKind::HelixTube { .. } => [Some(TAU), None],
@@ -1377,11 +1431,19 @@ pub(super) fn run_parallel<T: Sync>(
     run: impl Fn(&T) -> Vec<Triangle> + Sync,
 ) -> Vec<Triangle> {
     const MIN_PARALLEL_FACES: usize = 64;
-    let threads = std::thread::available_parallelism().map_or(1, |count| count.get().min(16));
-    if threads == 1 || jobs.len() < MIN_PARALLEL_FACES {
+    if jobs.len() < MIN_PARALLEL_FACES {
         return jobs.iter().flat_map(run).collect();
     }
-    // Costs differ a lot between faces, so threads take one at a time.
+    map_parallel(jobs, run).into_iter().flatten().collect()
+}
+
+/// Runs jobs on all processor cores, and returns the results in their order.
+pub(super) fn map_parallel<T: Sync, R: Send>(jobs: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get().min(16));
+    if threads == 1 || jobs.len() < 2 {
+        return jobs.iter().map(run).collect();
+    }
+    // Costs differ a lot between jobs, so threads take one at a time.
     let next = std::sync::atomic::AtomicUsize::new(0);
     let work = || {
         let mut done = Vec::new();
@@ -1393,8 +1455,10 @@ pub(super) fn run_parallel<T: Sync>(
             done.push((index, run(job)));
         }
     };
-    let mut results: Vec<(usize, Vec<Triangle>)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads.min(jobs.len()))
+            .map(|_| scope.spawn(work))
+            .collect();
         workers
             .into_iter()
             .flat_map(|worker| match worker.join() {
@@ -1404,7 +1468,7 @@ pub(super) fn run_parallel<T: Sync>(
             .collect()
     });
     results.sort_unstable_by_key(|(index, _)| *index);
-    results.into_iter().flat_map(|(_, faces)| faces).collect()
+    results.into_iter().map(|(_, result)| result).collect()
 }
 
 /// Tessellates a face from the oriented edge polylines of its loops, given
@@ -2108,4 +2172,31 @@ pub(super) fn weld(triangles: &[Triangle], scale: f64) -> Result<RawMesh, String
         welder.add_triangle(triangle.map(|point| (point * scale).as_vec3()))?;
     }
     Ok(welder.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_points_on_the_side_of_a_thread() {
+        // Three turns with a radius of 5 and a pitch of 1.5.
+        let helix = Helix {
+            range: (0.0, 3.0 * TAU),
+            center: DVec3::new(1.0, 2.0, 3.0),
+            a: DVec3::X * 5.0,
+            b: DVec3::Y * 5.0,
+            pitch: DVec3::Z * 1.5,
+            taper: 0.0,
+            axis: DVec3::Z,
+        };
+        for line in [DVec3::new(0.2, 0.0, 0.5), DVec3::new(0.2, 0.05, 0.5)] {
+            for (u, t) in [(0.0, 0.5), (0.6, 7.0), (1.0, 18.0)] {
+                let point = helix.eval(t) + helix.line(t, line) * u;
+                let found = helix.project_band(point, line, (0.0, 1.0));
+                let error = (found - DVec2::new(u, t)).abs().max_element();
+                assert!(error < 1.0e-3, "{found} instead of {u}, {t}");
+            }
+        }
+    }
 }

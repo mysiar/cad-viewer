@@ -1,14 +1,15 @@
 //! Autodesk Fusion 360 archive (`.f3d`) loader.
 //!
-//! An archive stores the finished bodies of every component as ACIS data in a
-//! `.smbh` file. (The `.smb` files next to them only have sketch profiles and
-//! construction bodies.) How the components are placed is described by the
+//! An archive stores the finished bodies of every component as ACIS data, in a
+//! `.smbh` file if the component has a history and in a `.smb` file otherwise.
+//! (Other `.smb` files only have sketch profiles and construction bodies, and
+//! no component owns them.) How the components are placed is described by the
 //! undocumented `BulkStream.dat`: records with a type number, an id, and
 //! references to other records. The type numbers differ between files, but
 //! `MetaStream.dat` lists the record ids of every class by the GUID of the class.
 
 use super::acis::Model;
-use super::brep::{weld, Triangle};
+use super::brep::{map_parallel, weld, Triangle};
 use crate::mesh::RawMesh;
 use glam::{DMat4, DVec3};
 use std::collections::{HashMap, HashSet};
@@ -23,13 +24,11 @@ const DEFINITION: &str = "E03784ED";
 const OCCURRENCE: &str = "CE2913AA-CFE0-4F04-9102-24424ED3BCFA";
 /// Position of an occurrence after joints and moves.
 const POSITION: &str = "3B6814F4-D87B-46BD-AD9D-0BE07880F7BB";
-/// Names the file with the bodies of a definition.
+/// Names the file with the bodies of a definition, with and without a history.
 const BODY_FILE: &str = "74CA4562-59F8-4C97-8AD1-F8297C21F9AA";
+const PLAIN_BODY_FILE: &str = "40DCC3F4";
 /// A single body with its visibility.
 const BODY: &str = "D3937028";
-
-/// Marks the original bodies of a base feature.
-const BASE_BODY: &[u8] = b"BASEFEAT_PM_BODY";
 
 /// Fusion always stores centimetres; the unit in `.smbh` headers is not reliable.
 const UNIT_MM: f64 = 10.0;
@@ -52,7 +51,7 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
     // Other folders are for animations, drawings, or toolpaths of the same design.
     let folder = names
         .iter()
-        .filter(|name| name.ends_with(".smbh"))
+        .filter(|name| is_body_file(name))
         .filter_map(|name| name.split_once('/').map(|(folder, _)| folder))
         .max_by_key(|folder| folder.contains("[Active]"))
         .ok_or_else(|| "The F3D file does not contain any solid bodies.".to_owned())?;
@@ -66,7 +65,7 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
         else {
             continue;
         };
-        if path.ends_with(".smbh") {
+        if is_body_file(path) {
             let data = read_entry(&mut archive, name)?;
             let file = path.rsplit('/').next().unwrap_or(path);
             files.insert(file.to_owned(), data);
@@ -83,50 +82,58 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
         }
     }
 
+    let mut warnings = Vec::new();
+    let [bulk, meta] = &streams;
+    let parts = Design::parse(bulk, meta).and_then(|design| design.placed_files());
+    if parts.is_none() && files.len() > 1 {
+        warnings.push("The positions of the components could not be read.");
+    }
+    let parts = parts.unwrap_or_else(|| {
+        let mut names: Vec<_> = files.keys().cloned().collect();
+        if names.iter().any(|name| name.ends_with(".smbh")) {
+            names.retain(|name| name.ends_with(".smbh"));
+        }
+        names.sort();
+        let part = |file| Part {
+            file,
+            placement: DMat4::IDENTITY,
+            visible: Vec::new(),
+        };
+        names.into_iter().map(part).collect()
+    });
+
+    // The same component is often used many times.
+    let mut used = HashSet::new();
+    let jobs: Vec<(&Part, &[u8])> = parts
+        .iter()
+        .filter(|part| used.insert(part.file.as_str()))
+        .filter_map(|part| Some((part, files.get(&part.file)?.as_slice())))
+        .collect();
+    let results = map_parallel(&jobs, |(part, data)| part.tessellate(data));
+
     let mut last_error = None;
-    let mut models = HashMap::new();
-    for (name, data) in &files {
-        match Model::from_sab(data).and_then(|model| model.tessellate_bodies()) {
-            Ok(bodies) => {
-                models.insert(name.as_str(), bodies);
+    let mut meshes = HashMap::new();
+    for ((part, _), result) in jobs.iter().zip(results) {
+        match result {
+            Ok((mesh, error)) => {
+                last_error = error.or(last_error);
+                meshes.insert(part.file.as_str(), mesh);
             }
             Err(error) => last_error = Some(error),
         }
     }
-
-    let mut warnings = Vec::new();
-    let mut triangles = Vec::new();
-    let [bulk, meta] = &streams;
-    match Design::parse(bulk, meta).and_then(|design| design.placed_files()) {
-        Some(parts) => {
-            for part in parts {
-                let Some(bodies) = models.get(part.file.as_str()) else {
-                    continue;
-                };
-                // Without a clear match it is better to show too much.
-                let all = part.visible.len() != bodies.len();
-                for (index, body) in bodies.iter().enumerate() {
-                    if all || part.visible[index] {
-                        append(&mut triangles, body, part.placement)?;
-                    }
-                }
-            }
-        }
-        None => {
-            if files.len() > 1 {
-                warnings.push("The positions of the components could not be read.");
-            }
-            let mut order: Vec<_> = models.iter().collect();
-            order.sort_by_key(|(name, _)| **name);
-            for (_, bodies) in order {
-                for body in bodies {
-                    append(&mut triangles, body, DMat4::IDENTITY)?;
-                }
-            }
-        }
+    if last_error.is_some() {
+        warnings.push(if meshes.len() < jobs.len() {
+            "Some components could not be read."
+        } else {
+            "Some surfaces could not be displayed."
+        });
     }
-    if models.len() < files.len() {
-        warnings.push("Some components could not be read.");
+    let mut triangles = Vec::new();
+    for part in &parts {
+        if let Some(mesh) = meshes.get(part.file.as_str()) {
+            append(&mut triangles, mesh, part.placement)?;
+        }
     }
     if triangles.is_empty() {
         return Err(
@@ -135,6 +142,10 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
     }
     let warning = (!warnings.is_empty()).then(|| warnings.join(" "));
     Ok((weld(&triangles, UNIT_MM)?, warning))
+}
+
+fn is_body_file(name: &str) -> bool {
+    name.ends_with(".smbh") || name.ends_with(".smb")
 }
 
 fn read_entry(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, String> {
@@ -173,8 +184,34 @@ fn append(output: &mut Vec<Triangle>, body: &[Triangle], placement: DMat4) -> Re
 struct Part {
     file: String,
     placement: DMat4,
-    /// For every body of the file in order.
+    /// For the finished bodies, which are the last ones in the file.
     visible: Vec<bool>,
+}
+
+impl Part {
+    /// Triangles of the visible bodies, and an error if faces are missing.
+    fn tessellate(&self, data: &[u8]) -> Result<(Vec<Triangle>, Option<String>), String> {
+        let model = Model::from_sab(data)?;
+        let mut triangles = Vec::new();
+        let mut last_error = None;
+        for index in self.shown(model.body_count()) {
+            let result = model.tessellate_body(index, &mut triangles);
+            last_error = result.err().or(last_error);
+        }
+        Ok((triangles, last_error))
+    }
+
+    /// Indices of the bodies to show. The first bodies of a file may be the
+    /// originals of base features, which Fusion never shows.
+    fn shown(&self, count: usize) -> Vec<usize> {
+        match count.checked_sub(self.visible.len()) {
+            Some(originals) if originals < count => (originals..count)
+                .filter(|index| self.visible[index - originals])
+                .collect(),
+            // Without a clear match it is better to show too much.
+            _ => (0..count).collect(),
+        }
+    }
 }
 
 struct Occurrence {
@@ -317,12 +354,16 @@ impl<'a> Design<'a> {
 
     /// First reference to a record of a class.
     fn reference(&self, data: &[u8], class: &str) -> Option<u64> {
+        self.references(data, class).next()
+    }
+
+    fn references<'b>(&'b self, data: &'b [u8], class: &'b str) -> impl Iterator<Item = u64> + 'b {
         (0..data.len())
-            .filter(|&offset| {
+            .filter(move |&offset| {
                 data[offset] == 1 && data.get(offset + 9..offset + 11) == Some(&[0; 2])
             })
-            .filter_map(|offset| u64_at(data, offset + 1))
-            .find(|id| {
+            .filter_map(move |offset| u64_at(data, offset + 1))
+            .filter(move |id| {
                 self.records
                     .get(id)
                     .is_some_and(|(guid, _)| guid.starts_with(class))
@@ -332,15 +373,29 @@ impl<'a> Design<'a> {
     /// Follows the occurrences from the root. `None` if they cannot be read.
     fn placed_files(&self) -> Option<Vec<Part>> {
         let mut files: HashMap<u64, Vec<(String, Vec<bool>)>> = HashMap::new();
+        let owner = |link| {
+            let mut definitions = self.of_class(DEFINITION);
+            definitions.find(|(_, data)| contains(data, link))
+        };
         for (_, data) in self.of_class(BODY_FILE) {
             let Some((file, link)) = body_file(data) else {
                 continue;
             };
-            let (definition, content) = self
-                .of_class(DEFINITION)
-                .find(|(_, definition)| contains(definition, link))?;
-            let visible = self.visibility(content, link);
+            // The only definition of a simple design may not name its file.
+            let mut definitions = self.of_class(DEFINITION);
+            let only = definitions.next().filter(|_| definitions.next().is_none());
+            let (definition, _) = owner(link).or(only)?;
+            let visible = self.visibility(link);
             files.entry(definition).or_default().push((file, visible));
+        }
+        for (_, data) in self.of_class(PLAIN_BODY_FILE) {
+            let Some((file, link)) = body_file(data) else {
+                continue;
+            };
+            let visible = self.visibility(link);
+            if let Some((definition, _)) = owner(link).filter(|_| !visible.is_empty()) {
+                files.entry(definition).or_default().push((file, visible));
+            }
         }
 
         let mut children: HashMap<u64, Vec<Occurrence>> = HashMap::new();
@@ -352,6 +407,15 @@ impl<'a> Design<'a> {
             };
             let definition = self.reference(data, DEFINITION)?;
             placed.insert(definition);
+            // Only current occurrences are listed in their component. The
+            // records of others remain in the file.
+            let listed = |(_, component): &(&str, &[u8])| {
+                self.references(component, OCCURRENCE)
+                    .any(|listed| listed == id)
+            };
+            if !self.records.get(&parent).is_some_and(listed) {
+                continue;
+            }
             children.entry(parent).or_default().push(Occurrence {
                 id,
                 definition,
@@ -361,7 +425,7 @@ impl<'a> Design<'a> {
         // Later records replace earlier ones.
         let positions: HashMap<Vec<u64>, DMat4> = self
             .of_class(POSITION)
-            .filter_map(|(_, data)| position(data))
+            .filter_map(|(_, data)| self.position(data))
             .collect();
 
         // Every step has the path of occurrences, and the placements of the
@@ -395,8 +459,13 @@ impl<'a> Design<'a> {
                 let mut path = path.clone();
                 path.push(child.id);
                 // A position is relative to the component that its path starts in.
+                let position = |start: usize| {
+                    let mut key = path[start..].to_vec();
+                    key.sort_unstable();
+                    Some(placements[start] * *positions.get(&key)?)
+                };
                 let placement = (0..path.len())
-                    .find_map(|start| Some(placements[start] * *positions.get(&path[start..])?))
+                    .find_map(position)
                     .unwrap_or(placement * child.placement);
                 let mut placements = placements.clone();
                 placements.push(placement);
@@ -406,31 +475,31 @@ impl<'a> Design<'a> {
         Some(parts).filter(|parts| !parts.is_empty())
     }
 
-    /// Visibility of the bodies of a definition, in the order of its file:
-    /// original bodies of base features, then those that refer to the file.
-    fn visibility(&self, definition: &[u8], link: &[u8]) -> Vec<bool> {
-        let mut bodies: Vec<(bool, u32, bool)> = self
+    /// Position of an occurrence, and the ids of all occurrences on the way to
+    /// it. These are sorted, because their order in the record varies.
+    fn position(&self, data: &[u8]) -> Option<(Vec<u64>, DMat4)> {
+        let (matrix, end) = placement(data)?;
+        let mut path: Vec<u64> = self.references(&data[..end - 128], OCCURRENCE).collect();
+        path.sort_unstable();
+        path.dedup();
+        (1..=MAX_DEPTH)
+            .contains(&path.len())
+            .then_some((path, matrix))
+    }
+
+    /// Visibility of the finished bodies of a file, in their order.
+    fn visibility(&self, link: &[u8]) -> Vec<bool> {
+        let mut bodies: Vec<(u32, bool)> = self
             .of_class(BODY)
-            .filter_map(|(_, data)| {
-                let finished = contains(data, link);
-                let original = || {
-                    let owner = data.get(data.len().checked_sub(link.len())?..)?;
-                    (contains(data, BASE_BODY) && owner[0] == 1 && contains(definition, owner))
-                        .then_some(())
-                };
-                if !finished {
-                    original()?;
-                }
-                let (index, visible) = body_state(data)?;
-                Some((finished, index, visible))
-            })
+            .filter(|(_, data)| contains(data, link))
+            .filter_map(|(_, data)| body_state(data))
             .collect();
         bodies.sort_unstable();
-        bodies.into_iter().map(|(_, _, visible)| visible).collect()
+        bodies.into_iter().map(|(_, visible)| visible).collect()
     }
 }
 
-/// Name of the `.smbh` file in a record, and the reference before it, which
+/// Name of the body file in a record, and the reference before it, which
 /// the bodies of the file have too.
 fn body_file(data: &[u8]) -> Option<(String, &[u8])> {
     let prefix: Vec<u8> = "BREP.".encode_utf16().flat_map(u16::to_le_bytes).collect();
@@ -448,7 +517,7 @@ fn body_file(data: &[u8]) -> Option<(String, &[u8])> {
     let name = String::from_utf16(&units).ok()?;
     // A flag, an id, and two bytes, with one more byte before the length.
     let link = data.get(start.checked_sub(16)?..start - 5)?;
-    (name.ends_with(".smbh") && link[0] == 1).then_some((name, link))
+    (is_body_file(&name) && link[0] == 1).then_some((name, link))
 }
 
 /// Index of a body in its file, and whether it is visible.
@@ -468,19 +537,6 @@ fn body_state(data: &[u8]) -> Option<(u32, bool)> {
         1 => Some((index, true)),
         _ => None,
     }
-}
-
-/// Path of occurrences and their position.
-fn position(data: &[u8]) -> Option<(Vec<u64>, DMat4)> {
-    let (matrix, end) = placement(data)?;
-    let count = u32_at(data, end)? as usize;
-    if !(1..=MAX_DEPTH).contains(&count) {
-        return None;
-    }
-    let path = (0..count)
-        .map(|index| u64_at(data, end + 5 + index * 11))
-        .collect::<Option<_>>()?;
-    Some((path, matrix))
 }
 
 /// Finds a row-major matrix without scaling, and returns the offset after it.
@@ -557,6 +613,69 @@ mod tests {
             [12.75, 115.0, 12.75],
             22_067.4,
         );
+    }
+
+    #[test]
+    fn skips_the_originals_of_base_features() {
+        let part = |visible: &[bool]| Part {
+            file: String::new(),
+            placement: DMat4::IDENTITY,
+            visible: visible.to_vec(),
+        };
+        assert_eq!(part(&[true, false, true]).shown(3), [0, 2]);
+        assert_eq!(part(&[true, false, true]).shown(5), [2, 4]);
+        // Unknown bodies are shown.
+        assert_eq!(part(&[]).shown(2), [0, 1]);
+        assert_eq!(part(&[false, false, false]).shown(2), [0, 1]);
+    }
+
+    /// A flag and an id, as records refer to each other.
+    fn link(id: u64) -> Vec<u8> {
+        [&[1][..], &id.to_le_bytes(), &[0, 0]].concat()
+    }
+
+    #[test]
+    fn follows_the_components_that_are_listed() {
+        let file = |name: &str, link: Vec<u8>| {
+            let text: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            [
+                link,
+                vec![0],
+                (name.len() as u32).to_le_bytes().to_vec(),
+                text,
+            ]
+            .concat()
+        };
+        let body = |file: Vec<u8>, visible: u8| {
+            let state = [&1u32.to_le_bytes()[..], &[0; 10], &[visible]].concat();
+            let unset = (-1.0f64).to_le_bytes().repeat(4);
+            [file, state, unset, 1.0f32.to_le_bytes().to_vec()].concat()
+        };
+        // The root component 2 lists occurrence 10, but not 11. The files have
+        // the ids 100 and 101, and 102 is a sketch that no definition owns.
+        let content = [
+            (1, DEFINITION, link(2)),
+            (2, COMPONENT, link(10)),
+            (3, DEFINITION, [link(4), link(100)].concat()),
+            (4, COMPONENT, Vec::new()),
+            (5, DEFINITION, [link(6), link(101)].concat()),
+            (6, COMPONENT, Vec::new()),
+            (10, OCCURRENCE, [link(3), link(2)].concat()),
+            (11, OCCURRENCE, [link(5), link(2)].concat()),
+            (20, PLAIN_BODY_FILE, file("BREP.shown.smb", link(100))),
+            (21, PLAIN_BODY_FILE, file("BREP.removed.smb", link(101))),
+            (22, PLAIN_BODY_FILE, file("BREP.sketch.smb", link(102))),
+            (30, BODY, body(link(100), 1)),
+            (31, BODY, body(link(101), 1)),
+        ];
+        let records = content
+            .iter()
+            .map(|(id, class, data)| (*id, (*class, data.as_slice())))
+            .collect();
+        let parts = Design { records }.placed_files().unwrap();
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].file, "BREP.shown.smb");
+        assert_eq!(parts[0].visible, [true]);
     }
 
     #[test]

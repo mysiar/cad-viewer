@@ -26,7 +26,7 @@ make deps-ubuntu        # system build packages (Ubuntu/Debian)
 make install-rust-unix  # Rust via rustup
 source "$HOME/.cargo/env"
 make build
-make run CAD=/path/to/model.stl
+make run CAD=tests/fixtures/example.stl
 ```
 
 `CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
@@ -101,40 +101,40 @@ Binary: `target/release/cad-viewer` (or `cad-viewer.exe` on Windows).
 cargo run --release
 
 # open a model directly
-cargo run --release -- /path/to/model.stl
-cargo run --release -- /path/to/model.3mf
-cargo run --release -- /path/to/model.obj
-cargo run --release -- /path/to/model.off
-cargo run --release -- /path/to/model.3ds
-cargo run --release -- /path/to/model.amf
-cargo run --release -- /path/to/model.brep
-cargo run --release -- /path/to/model.dae
-cargo run --release -- /path/to/model.dwg
-cargo run --release -- /path/to/model.dxf
-cargo run --release -- /path/to/model.f3d
-cargo run --release -- /path/to/model.fbx
-cargo run --release -- /path/to/model.FCStd
-cargo run --release -- /path/to/model.gltf
-cargo run --release -- /path/to/model.glb
-cargo run --release -- /path/to/model.igs
-cargo run --release -- /path/to/model.ipt
-cargo run --release -- /path/to/model.ply
-cargo run --release -- /path/to/model.sat
-cargo run --release -- /path/to/model.scad
-cargo run --release -- /path/to/model.skp
-cargo run --release -- /path/to/model.sldprt
-cargo run --release -- /path/to/model.step
-cargo run --release -- /path/to/model.usdc
-cargo run --release -- /path/to/model.usdz
-cargo run --release -- /path/to/model.x_t
+cargo run --release -- tests/fixtures/example.stl
+cargo run --release -- tests/fixtures/example.3mf
+cargo run --release -- tests/fixtures/example.obj
+cargo run --release -- tests/fixtures/example.off
+cargo run --release -- tests/fixtures/example.3ds
+cargo run --release -- tests/fixtures/example.amf
+cargo run --release -- tests/fixtures/example.brep
+cargo run --release -- tests/fixtures/example.dae
+cargo run --release -- tests/fixtures/example.dwg
+cargo run --release -- tests/fixtures/example.dxf
+cargo run --release -- tests/fixtures/example.f3d
+cargo run --release -- tests/fixtures/example.fbx
+cargo run --release -- tests/fixtures/example.FCStd
+cargo run --release -- tests/fixtures/example.gltf
+cargo run --release -- tests/fixtures/example.glb
+cargo run --release -- tests/fixtures/example.igs
+cargo run --release -- tests/fixtures/example.ipt
+cargo run --release -- tests/fixtures/example.ply
+cargo run --release -- tests/fixtures/example.sat
+cargo run --release -- tests/fixtures/example.scad
+cargo run --release -- tests/fixtures/example.skp
+cargo run --release -- tests/fixtures/example.sldprt
+cargo run --release -- tests/fixtures/example.step
+cargo run --release -- tests/fixtures/example.usdc
+cargo run --release -- tests/fixtures/example.usdz
+cargo run --release -- tests/fixtures/example.x_t
 ```
 
 With the Makefile:
 
 ```bash
-make run                            # file dialog
-make run CAD=/path/to/model.stl     # open a file
-make run-cad CAD=/path/to/model.3mf # same, explicit target
+make run                                    # file dialog
+make run CAD=tests/fixtures/example.stl     # open a file
+make run-cad CAD=tests/fixtures/example.3mf # same, explicit target
 ```
 
 ## Install (Linux)
