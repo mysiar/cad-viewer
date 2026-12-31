@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Round holes covered by folded triangles when the hole had exactly half the diameter of the round face around it, in STEP and the other formats that share the triangulation
 
+### Security
+
+- Updated `zvariant` to 5.15.2 and `zbus` to 5.19.2 (used for accessibility on Linux), which fixes high memory use and a panic caused by untrusted data
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
