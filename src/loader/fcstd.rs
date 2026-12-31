@@ -3074,12 +3074,12 @@ mod tests {
         }));
     }
 
-    /// The rook of `example.scad` as a solid with rounded edges.
+    /// A volume knob with a hollow and a D-shaped hole for the shaft.
     #[test]
-    fn meshes_a_closed_solid_with_notches_and_fillets() {
+    fn meshes_a_closed_hollow_solid() {
         let all = triangles(include_bytes!("../../tests/fixtures/example.brep"));
-        assert_close(area(&all), 2695.054, 0.005);
-        assert_close(volume(&all), 6285.569, 0.005);
+        assert_close(area(&all), 5371.737, 0.005);
+        assert_close(volume(&all), 5435.531, 0.005);
 
         let mut edges: HashMap<[[i64; 3]; 2], i32> = HashMap::new();
         for corners in &all {
