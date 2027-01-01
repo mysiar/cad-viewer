@@ -1,14 +1,13 @@
-//! Finds the part files of an assembly.
+//! Finds the files that an assembly refers to.
 
-use super::file_name;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-const EXTENSION: &str = ".sldprt";
-/// How many folders above the assembly can have parts.
+/// How many folders above the assembly can have its files.
 const MAX_LEVELS: usize = 4;
 const MAX_SEARCH_DEPTH: usize = 6;
 const MAX_SEARCHED: usize = 20_000;
+const MAX_NAMED: usize = 3;
 
 pub struct Finder {
     base: PathBuf,
@@ -16,14 +15,16 @@ pub struct Finder {
     saved: Vec<String>,
     /// The names in the folders that were used already.
     folders: HashMap<PathBuf, Vec<String>>,
-    /// All parts below the folder of the assembly by their name in lower case.
+    /// All files below the folder of the assembly by their name in lower case.
     below: Option<HashMap<String, PathBuf>>,
+    /// The endings that the files can have, in lower case.
+    extensions: &'static [&'static str],
 }
 
 impl Finder {
     /// Starts at the folder of an assembly, which could be somewhere else when
     /// it was saved.
-    pub fn new(base: &Path, saved: &str) -> Self {
+    pub fn new(base: &Path, saved: &str, extensions: &'static [&'static str]) -> Self {
         let mut saved = segments(saved);
         saved.pop();
         Self {
@@ -31,21 +32,22 @@ impl Finder {
             saved,
             folders: HashMap::new(),
             below: None,
+            extensions,
         }
     }
 
-    /// Returns the current place of a part file with its path when the assembly
+    /// Returns the current place of a file with its path when the assembly
     /// was saved.
     pub fn find(&mut self, saved: &str) -> Option<PathBuf> {
         let name = file_name(saved).to_lowercase();
         let path = segments(saved);
-        if !name.ends_with(EXTENSION) || path.is_empty() {
+        if !has_extension(&name, self.extensions) || path.is_empty() {
             return None;
         }
         if let Some(found) = self.look_up(0, &path[path.len() - 1..]) {
             return Some(found);
         }
-        // The same way from the assembly to the part as before.
+        // The same way from the assembly to the file as before.
         let common = path
             .iter()
             .zip(&self.saved)
@@ -66,7 +68,7 @@ impl Finder {
             }
         }
         if self.below.is_none() {
-            self.below = Some(search(&self.base));
+            self.below = Some(search(&self.base, self.extensions));
         }
         self.below.as_ref()?.get(&name).cloned()
     }
@@ -92,6 +94,25 @@ impl Finder {
     }
 }
 
+/// The name of a file with a Windows path.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
+/// Lists some of the names for a message.
+pub fn names(files: &BTreeSet<String>) -> String {
+    let mut text: Vec<&str> = files.iter().take(MAX_NAMED).map(String::as_str).collect();
+    let more = format!("{} more", files.len().saturating_sub(MAX_NAMED));
+    if files.len() > MAX_NAMED {
+        text.push(&more);
+    }
+    text.join(", ")
+}
+
+fn has_extension(name: &str, extensions: &[&str]) -> bool {
+    extensions.iter().any(|extension| name.ends_with(extension))
+}
+
 /// The folders and the name of a Windows path without the drive.
 fn segments(path: &str) -> Vec<String> {
     path.split(['\\', '/'])
@@ -100,7 +121,7 @@ fn segments(path: &str) -> Vec<String> {
         .collect()
 }
 
-fn search(base: &Path) -> HashMap<String, PathBuf> {
+fn search(base: &Path, extensions: &[&str]) -> HashMap<String, PathBuf> {
     let mut found = HashMap::new();
     let mut folders = VecDeque::from([(base.to_owned(), 0)]);
     let mut searched = 0;
@@ -122,7 +143,7 @@ fn search(base: &Path) -> HashMap<String, PathBuf> {
             let name = entry.file_name().to_string_lossy().to_lowercase();
             if kind.is_dir() && depth < MAX_SEARCH_DEPTH {
                 folders.push_back((entry.path(), depth + 1));
-            } else if kind.is_file() && name.ends_with(EXTENSION) {
+            } else if kind.is_file() && has_extension(&name, extensions) {
                 found.entry(name).or_insert_with(|| entry.path());
             }
         }

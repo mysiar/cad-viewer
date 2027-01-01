@@ -146,7 +146,7 @@ impl CadViewerApp {
         let mut app = Self {
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -219,14 +219,15 @@ impl CadViewerApp {
                     "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "3dm", "3DM", "amf",
                     "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "dae", "DAE", "dwg", "DWG",
                     "Dwg", "dxf", "DXF", "f3d", "F3D", "fbx", "FBX", "fcstd", "FCStd", "Fcstd",
-                    "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "igs", "IGS", "Igs",
-                    "iges", "IGES", "Iges", "ipt", "IPT", "Ipt", "off", "OFF", "Off", "ply", "PLY",
-                    "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp",
-                    "SKP", "Skp", "sldasm", "SLDASM", "SldAsm", "Sldasm", "sldprt", "SLDPRT",
-                    "SldPrt", "Sldprt", "par", "PAR", "Par", "psm", "PSM", "Psm", "step", "STEP",
-                    "Step", "stp", "STP", "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd",
-                    "usdz", "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D",
-                    "x3dv", "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b", "X_B",
+                    "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "iam", "IAM", "Iam",
+                    "igs", "IGS", "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt", "off", "OFF",
+                    "Off", "ply", "PLY", "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad",
+                    "SCAD", "Scad", "skp", "SKP", "Skp", "sldasm", "SLDASM", "SldAsm", "Sldasm",
+                    "sldprt", "SLDPRT", "SldPrt", "Sldprt", "par", "PAR", "Par", "psm", "PSM",
+                    "Psm", "step", "STEP", "Step", "stp", "STP", "Stp", "usdc", "USDC", "Usdc",
+                    "usd", "USD", "Usd", "usdz", "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ",
+                    "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b",
+                    "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -245,6 +246,7 @@ impl CadViewerApp {
             .add_filter("FCStd", &["fcstd", "FCStd", "Fcstd", "FCSTD"])
             .add_filter("GLB", &["glb", "GLB", "Glb"])
             .add_filter("GLTF", &["gltf", "GLTF", "Gltf"])
+            .add_filter("IAM", &["iam", "IAM", "Iam"])
             .add_filter("IGES", &["igs", "IGS", "Igs", "iges", "IGES", "Iges"])
             .add_filter("IPT", &["ipt", "IPT", "Ipt"])
             .add_filter("OFF", &["off", "OFF", "Off"])
@@ -643,7 +645,7 @@ impl eframe::App for CadViewerApp {
             let Some(document) = &self.document else {
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -771,8 +773,8 @@ impl eframe::App for CadViewerApp {
                         ui.label("FCStd - FreeCAD");
                         ui.label("GLB - Khronos Group");
                         ui.label("GLTF - Khronos Group");
+                        ui.label("IAM, IPT - Autodesk Inventor");
                         ui.label("IGES - ANSI");
-                        ui.label("IPT - Autodesk Inventor");
                         ui.label("PLY - Stanford University");
                         ui.label("SAT - Spatial (ACIS)");
                         ui.label("SCAD - OpenSCAD");

@@ -54,6 +54,7 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example.dwg` | [Macroboard](https://github.com/KopyTKG/Macroboard) | CC0-1.0 |
 | `example_r2000.dwg`, `example_r2004.dwg`, `example_r2007.dwg`, `example_r2018.dwg` | [BMAS Gauge Blocks](https://github.com/Breen-Machine-Automation-Services-LLC/gauge-blocks-cad) | MIT |
 | `example.f3d`, `example_hidden_body.f3d` | [Rocketry files](https://github.com/rlhatcher/rocketry-files) | MIT |
+| `example.iam` and the parts in `example_iam` | [opcua_fusion_test_servers_and_hardware](https://github.com/roshbeng/opcua_fusion_test_servers_and_hardware) | MIT |
 | `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
 | `example.par` | [HeliostatV2](https://github.com/JustMakeAnything/HeliostatV2) | MIT |
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |

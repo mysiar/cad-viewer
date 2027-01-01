@@ -94,6 +94,11 @@
     <glob pattern="*.igs"/>
     <glob pattern="*.iges"/>
   </mime-type>
+  <mime-type type="application/vnd.autodesk.inventor.assembly">
+    <comment>Autodesk Inventor assembly</comment>
+    <sub-class-of type="application/x-ole-storage"/>
+    <glob pattern="*.iam"/>
+  </mime-type>
   <mime-type type="application/vnd.autodesk.inventor.part">
     <comment>Autodesk Inventor part</comment>
     <sub-class-of type="application/x-ole-storage"/>

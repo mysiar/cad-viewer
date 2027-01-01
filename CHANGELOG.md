@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2027-01-01
+
+### Added
+
+- Autodesk Inventor assembly (`.iam`) loading: parts and sub-assemblies at their saved positions, without hidden components. Part files are also found if the folder was moved, and missing ones are named in the status bar
+- File dialog filter, About dialog entry, and Linux file type for the format
+- Inventor assembly sample with tests
+
+### Fixed
+
+- IPT parts saved by newer versions of Inventor, which use Zstandard compression, could not be opened
+
 ## [1.8.0] - 2027-01-01
 
 ### Added
