@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2027-01-01
+
+### Added
+
+- Autodesk Fusion 360 archive (`.f3z`) loading: a design with its linked designs, also nested ones, at their saved positions. Linked designs that are not in the file are mentioned in the status bar
+- File dialog filter, About dialog entry, and Linux file type for the format
+- Fusion 360 archive sample with tests
+
+### Changed
+
+- Files load in the background: the window no longer freezes, an indicator shows the file name and the elapsed time, and the previous model stays visible until the new one is ready
+
+### Fixed
+
+- F3D designs: some visible bodies with their own appearance were missing, helper bodies were shown in place of finished ones, and some designs did not open
+
 ## [1.9.0] - 2027-01-01
 
 ### Added

@@ -1,4 +1,4 @@
-//! Autodesk Fusion 360 archive (`.f3d`) loader.
+//! Autodesk Fusion 360 archive (`.f3d` and `.f3z`) loader.
 //!
 //! An archive stores the finished bodies of every component as ACIS data, in a
 //! `.smbh` file if the component has a history and in a `.smb` file otherwise.
@@ -7,9 +7,14 @@
 //! undocumented `BulkStream.dat`: records with a type number, an id, and
 //! references to other records. The type numbers differ between files, but
 //! `MetaStream.dat` lists the record ids of every class by the GUID of the class.
+//!
+//! A `.f3z` file is an archive of designs that are linked with each other.
+//! `DesignDescription.json` lists the links with their GUIDs, which are also in
+//! the records of the occurrences.
 
 use super::acis::Model;
 use super::brep::{map_parallel, weld, Triangle};
+use super::json::{Json, JsonParser};
 use crate::mesh::RawMesh;
 use glam::{DMat4, DVec3};
 use std::collections::{HashMap, HashSet};
@@ -30,6 +35,17 @@ const PLAIN_BODY_FILE: &str = "40DCC3F4";
 /// A single body with its visibility.
 const BODY: &str = "D3937028";
 
+/// Files of an archive with linked designs.
+const MANIFEST: &str = "Manifest.json";
+const DESCRIPTION: &str = "DesignDescription.json";
+
+const GUID_LEN: usize = 36;
+/// Bytes in front of the class in a reference to a linked design: a flag, an id,
+/// another flag, and a number, or four bytes and a GUID as UTF-16 text. There is
+/// one more byte after both.
+const LINK_NUMBER_LEN: usize = 19;
+const LINK_TEXT_LEN: usize = 91;
+
 /// Fusion always stores centimetres; the unit in `.smbh` headers is not reliable.
 const UNIT_MM: f64 = 10.0;
 const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
@@ -39,75 +55,38 @@ const MAX_TRIANGLES: usize = 50_000_000;
 
 pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
     if bytes.is_empty() {
-        return Err("The F3D file is empty.".to_owned());
+        return Err("The Fusion 360 file is empty.".to_owned());
     }
-    let mut archive = ZipArchive::new(Cursor::new(bytes))
-        .map_err(|error| format!("The F3D file is not a valid ZIP archive: {error}"))?;
-    let names = archive
-        .file_names()
-        .map(|name| name.map(|name| name.into_owned()))
-        .collect::<Result<Vec<String>, _>>()
-        .map_err(|error| format!("Invalid F3D archive: {error}"))?;
-    // Other folders are for animations, drawings, or toolpaths of the same design.
-    let folder = names
-        .iter()
-        .filter(|name| is_body_file(name))
-        .filter_map(|name| name.split_once('/').map(|(folder, _)| folder))
-        .max_by_key(|folder| folder.contains("[Active]"))
-        .ok_or_else(|| "The F3D file does not contain any solid bodies.".to_owned())?;
-
-    let mut files = HashMap::new();
-    let mut streams = [Vec::new(), Vec::new()];
-    for name in &names {
-        let Some(path) = name
-            .strip_prefix(folder)
-            .and_then(|path| path.strip_prefix('/'))
-        else {
-            continue;
-        };
-        if is_body_file(path) {
-            let data = read_entry(&mut archive, name)?;
-            let file = path.rsplit('/').next().unwrap_or(path);
-            files.insert(file.to_owned(), data);
-        } else if let Some((segment, stream)) = path.split_once('/') {
-            // `Design1`, or `FusionDesignSegmentType1` in newer versions
-            let index = match stream {
-                "BulkStream.dat" => 0,
-                "MetaStream.dat" => 1,
-                _ => continue,
-            };
-            if segment.starts_with("Design") || segment.starts_with("FusionDesign") {
-                streams[index] = read_entry(&mut archive, name)?;
-            }
-        }
+    let sources = read_sources(bytes)?;
+    if sources.iter().all(|source| source.files.is_empty()) {
+        return Err("The Fusion 360 file does not contain any solid bodies.".to_owned());
     }
-
+    let layouts = map_parallel(&sources, |source| {
+        let [bulk, meta] = &source.streams;
+        Design::parse(bulk, meta).and_then(|design| design.layout(&source.links))
+    });
+    let unplaced =
+        |(source, layout): (&Source, &Option<Layout>)| layout.is_none() && source.files.len() > 1;
     let mut warnings = Vec::new();
-    let [bulk, meta] = &streams;
-    let parts = Design::parse(bulk, meta).and_then(|design| design.placed_files());
-    if parts.is_none() && files.len() > 1 {
+    let mut unknown = sources.iter().zip(&layouts).any(unplaced);
+    let (mut parts, missing) = placed_parts(&sources, &layouts)?;
+    if parts.is_empty() && sources.len() == 1 && !missing {
+        unknown = sources[0].files.len() > 1;
+        parts = sources[0].unplaced_parts(0, DMat4::IDENTITY);
+    }
+    if unknown {
         warnings.push("The positions of the components could not be read.");
     }
-    let parts = parts.unwrap_or_else(|| {
-        let mut names: Vec<_> = files.keys().cloned().collect();
-        if names.iter().any(|name| name.ends_with(".smbh")) {
-            names.retain(|name| name.ends_with(".smbh"));
-        }
-        names.sort();
-        let part = |file| Part {
-            file,
-            placement: DMat4::IDENTITY,
-            visible: Vec::new(),
-        };
-        names.into_iter().map(part).collect()
-    });
+    if missing {
+        warnings.push("Some linked designs are not in the file.");
+    }
 
     // The same component is often used many times.
     let mut used = HashSet::new();
     let jobs: Vec<(&Part, &[u8])> = parts
         .iter()
-        .filter(|part| used.insert(part.file.as_str()))
-        .filter_map(|part| Some((part, files.get(&part.file)?.as_slice())))
+        .filter(|part| used.insert((part.source, part.file.as_str())))
+        .filter_map(|part| Some((part, sources[part.source].files.get(&part.file)?.as_slice())))
         .collect();
     let results = map_parallel(&jobs, |(part, data)| part.tessellate(data));
 
@@ -117,7 +96,7 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
         match result {
             Ok((mesh, error)) => {
                 last_error = error.or(last_error);
-                meshes.insert(part.file.as_str(), mesh);
+                meshes.insert((part.source, part.file.as_str()), mesh);
             }
             Err(error) => last_error = Some(error),
         }
@@ -131,24 +110,186 @@ pub fn parse(bytes: &[u8]) -> Result<(RawMesh, Option<String>), String> {
     }
     let mut triangles = Vec::new();
     for part in &parts {
-        if let Some(mesh) = meshes.get(part.file.as_str()) {
+        if let Some(mesh) = meshes.get(&(part.source, part.file.as_str())) {
             append(&mut triangles, mesh, part.placement)?;
         }
     }
     if triangles.is_empty() {
-        return Err(
-            last_error.unwrap_or_else(|| "The F3D file does not have any visible bodies.".into())
-        );
+        return Err(last_error
+            .unwrap_or_else(|| "The Fusion 360 file does not have any visible bodies.".into()));
     }
     let warning = (!warnings.is_empty()).then(|| warnings.join(" "));
     Ok((weld(&triangles, UNIT_MM)?, warning))
+}
+
+// ---------------------------------------------------------------------------
+// Archives
+// ---------------------------------------------------------------------------
+
+/// The needed files of a design.
+#[derive(Default)]
+struct Source {
+    files: HashMap<String, Vec<u8>>,
+    /// `BulkStream.dat` and `MetaStream.dat`.
+    streams: [Vec<u8>; 2],
+    /// The sources of linked designs by the GUID of the link.
+    links: HashMap<String, usize>,
+}
+
+type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
+
+fn open(bytes: &[u8]) -> Result<(Archive<'_>, Vec<String>), String> {
+    let archive = ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| format!("The Fusion 360 file is not a valid ZIP archive: {error}"))?;
+    let names = archive
+        .file_names()
+        .map(|name| name.map(|name| name.into_owned()))
+        .collect::<Result<Vec<String>, _>>()
+        .map_err(|error| format!("Invalid Fusion 360 archive: {error}"))?;
+    Ok((archive, names))
+}
+
+/// Reads a design, or all designs of an archive with linked ones. The first is
+/// the one that the others are linked in.
+fn read_sources(bytes: &[u8]) -> Result<Vec<Source>, String> {
+    let (mut archive, names) = open(bytes)?;
+    if !names.iter().any(|name| name == MANIFEST) {
+        return Ok(vec![Source::read(archive, &names)?]);
+    }
+    let manifest = read_entry(&mut archive, MANIFEST)?;
+    let manifest = JsonParser::parse(&manifest)?;
+    let root = manifest
+        .get("root")
+        .and_then(Json::as_str)
+        .ok_or("The Fusion 360 archive does not name its main design.")?;
+    // Without the description the main design can still be shown.
+    let links = read_entry(&mut archive, DESCRIPTION)
+        .and_then(|data| JsonParser::parse(&data))
+        .map(|description| links(&description))
+        .unwrap_or_default();
+
+    let mut order = vec![root.to_owned()];
+    let mut sources = Vec::new();
+    while let Some(name) = order.get(sources.len()).cloned() {
+        let read = |archive: &mut Archive| {
+            let data = read_entry(archive, &name)?;
+            let (design, names) = open(&data)?;
+            Source::read(design, &names)
+        };
+        let mut source = match read(&mut archive) {
+            Ok(source) => source,
+            Err(error) if sources.is_empty() => return Err(error),
+            Err(_) => Source::default(),
+        };
+        for (role, file) in links.get(&name).into_iter().flatten() {
+            if !names.contains(file) {
+                continue;
+            }
+            let index = order.iter().position(|known| known == file);
+            let index = index.unwrap_or_else(|| {
+                order.push(file.clone());
+                order.len() - 1
+            });
+            source.links.insert(role.clone(), index);
+        }
+        sources.push(source);
+    }
+    Ok(sources)
+}
+
+/// Lists the GUID and the file of every link for each file with links.
+fn links(description: &Json) -> HashMap<String, Vec<(String, String)>> {
+    fn list<'a>(value: &'a Json, key: &str) -> &'a [Json] {
+        value.get(key).and_then(Json::as_array).unwrap_or_default()
+    }
+    let objects: Vec<&Json> = description
+        .get("designDescription")
+        .into_iter()
+        .flat_map(|description| list(description, "designGraphs"))
+        .flat_map(|graph| list(graph, "designObjects"))
+        .collect();
+    let id = |object: &Json| object.get("id").and_then(Json::as_usize);
+    let file = |object: &Json| Some(object.get("relativePath")?.as_str()?.to_owned());
+    let files: HashMap<usize, String> = objects
+        .iter()
+        .filter_map(|object| Some((id(object)?, file(object)?)))
+        .collect();
+    let mut output: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    for object in objects {
+        let links = list(object, "references")
+            .iter()
+            .flat_map(|reference| list(reference, "relationships"))
+            .filter_map(|link| {
+                let role = link.get("metadata")?.get("neutronRole")?.as_str()?;
+                Some((role.to_ascii_lowercase(), files.get(&id(link)?)?.clone()))
+            });
+        if let Some(file) = file(object) {
+            output.entry(file).or_default().extend(links);
+        }
+    }
+    output
+}
+
+impl Source {
+    fn read(mut archive: Archive, names: &[String]) -> Result<Self, String> {
+        let mut source = Self::default();
+        // Other folders are for animations, drawings, or toolpaths of the same design.
+        let Some(folder) = names
+            .iter()
+            .filter_map(|name| Some((name, name.split_once('/')?.0)))
+            .max_by_key(|(name, folder)| (folder.contains("[Active]"), is_body_file(name)))
+            .map(|(_, folder)| folder)
+        else {
+            return Ok(source);
+        };
+        for name in names {
+            let Some(path) = name
+                .strip_prefix(folder)
+                .and_then(|path| path.strip_prefix('/'))
+            else {
+                continue;
+            };
+            if is_body_file(path) {
+                let data = read_entry(&mut archive, name)?;
+                let file = path.rsplit('/').next().unwrap_or(path);
+                source.files.insert(file.to_owned(), data);
+            } else if let Some((segment, stream)) = path.split_once('/') {
+                // `Design1`, or `FusionDesignSegmentType1` in newer versions
+                let index = match stream {
+                    "BulkStream.dat" => 0,
+                    "MetaStream.dat" => 1,
+                    _ => continue,
+                };
+                if segment.starts_with("Design") || segment.starts_with("FusionDesign") {
+                    source.streams[index] = read_entry(&mut archive, name)?;
+                }
+            }
+        }
+        Ok(source)
+    }
+
+    /// The bodies of all components, if their positions are not known.
+    fn unplaced_parts(&self, source: usize, placement: DMat4) -> Vec<Part> {
+        let mut names: Vec<_> = self.files.keys().cloned().collect();
+        if names.iter().any(|name| name.ends_with(".smbh")) {
+            names.retain(|name| name.ends_with(".smbh"));
+        }
+        names.sort();
+        let part = |file| Part {
+            source,
+            file,
+            placement,
+            visible: Vec::new(),
+        };
+        names.into_iter().map(part).collect()
+    }
 }
 
 fn is_body_file(name: &str) -> bool {
     name.ends_with(".smbh") || name.ends_with(".smb")
 }
 
-fn read_entry(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec<u8>, String> {
+fn read_entry(archive: &mut Archive, name: &str) -> Result<Vec<u8>, String> {
     let error = |error: &dyn std::fmt::Display| format!("Failed to read '{name}': {error}");
     let file = archive.by_name(name).map_err(|e| error(&e))?;
     let mut data = Vec::new();
@@ -163,7 +304,7 @@ fn read_entry(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Vec
 
 fn append(output: &mut Vec<Triangle>, body: &[Triangle], placement: DMat4) -> Result<(), String> {
     if output.len() + body.len() > MAX_TRIANGLES {
-        return Err("The F3D file has too many triangles.".to_owned());
+        return Err("The Fusion 360 file has too many triangles.".to_owned());
     }
     let mirrored = placement.determinant() < 0.0;
     output.extend(body.iter().map(|triangle| {
@@ -182,6 +323,7 @@ fn append(output: &mut Vec<Triangle>, body: &[Triangle], placement: DMat4) -> Re
 // ---------------------------------------------------------------------------
 
 struct Part {
+    source: usize,
     file: String,
     placement: DMat4,
     /// For the finished bodies, which are the last ones in the file.
@@ -194,30 +336,153 @@ impl Part {
         let model = Model::from_sab(data)?;
         let mut triangles = Vec::new();
         let mut last_error = None;
-        for index in self.shown(model.body_count()) {
+        for index in self.shown(&model.body_identities()) {
             let result = model.tessellate_body(index, &mut triangles);
             last_error = result.err().or(last_error);
         }
         Ok((triangles, last_error))
     }
 
-    /// Indices of the bodies to show. The first bodies of a file may be the
-    /// originals of base features, which Fusion never shows.
-    fn shown(&self, count: usize) -> Vec<usize> {
-        match count.checked_sub(self.visible.len()) {
-            Some(originals) if originals < count => (originals..count)
-                .filter(|index| self.visible[index - originals])
-                .collect(),
+    /// Indices of the bodies to show, from whether each body in the file has an
+    /// identity. Bodies without one are only helpers. The first others may be
+    /// the originals of base features, which Fusion never shows.
+    fn shown(&self, bodies: &[bool]) -> Vec<usize> {
+        let known = self.visible.len();
+        let mut bodies: Vec<usize> = match bodies.iter().filter(|identity| **identity).count() {
+            count if count >= known && known > 0 => {
+                (0..bodies.len()).filter(|index| bodies[*index]).collect()
+            }
+            _ => (0..bodies.len()).collect(),
+        };
+        match bodies.len().checked_sub(known) {
+            Some(originals) if originals < bodies.len() => {
+                let finished = bodies.split_off(originals);
+                let visible = finished.into_iter().zip(&self.visible);
+                visible
+                    .filter(|(_, shown)| **shown)
+                    .map(|(i, _)| i)
+                    .collect()
+            }
             // Without a clear match it is better to show too much.
-            _ => (0..count).collect(),
+            _ => bodies,
         }
     }
 }
 
 struct Occurrence {
     id: u64,
-    definition: u64,
+    target: Target,
     placement: DMat4,
+}
+
+enum Target {
+    Definition(u64),
+    /// Another source.
+    Linked(usize),
+    Missing,
+}
+
+/// The components of a design, by the ids of their records.
+struct Layout {
+    /// Body files of the definitions, with the visibility of their bodies.
+    files: HashMap<u64, Vec<(String, Vec<bool>)>>,
+    /// Occurrences inside of the definitions.
+    children: HashMap<u64, Vec<Occurrence>>,
+    /// Definitions that are not inside of others.
+    roots: Vec<u64>,
+    /// Positions by the sorted ids of all occurrences on the way.
+    positions: HashMap<Vec<u64>, DMat4>,
+}
+
+/// A component to place.
+struct Step {
+    source: usize,
+    definition: u64,
+    /// The source and the id of the occurrences on the way.
+    path: Vec<(usize, u64)>,
+    /// The placements of the components on the way including its own.
+    placements: Vec<DMat4>,
+}
+
+/// Follows the occurrences from the first source. Also returns whether linked
+/// designs are missing.
+fn placed_parts(
+    sources: &[Source],
+    layouts: &[Option<Layout>],
+) -> Result<(Vec<Part>, bool), String> {
+    let mut parts = Vec::new();
+    let mut pending = Vec::new();
+    let mut missing = false;
+    let enter = |source: usize,
+                 path: Vec<(usize, u64)>,
+                 placements: Vec<DMat4>,
+                 pending: &mut Vec<Step>,
+                 parts: &mut Vec<Part>| {
+        match &layouts[source] {
+            Some(layout) => pending.extend(layout.roots.iter().map(|&definition| Step {
+                source,
+                definition,
+                path: path.clone(),
+                placements: placements.clone(),
+            })),
+            None => parts.extend(sources[source].unplaced_parts(source, placements[path.len()])),
+        }
+    };
+    enter(
+        0,
+        Vec::new(),
+        vec![DMat4::IDENTITY],
+        &mut pending,
+        &mut parts,
+    );
+    let mut visited = 0;
+    while let Some(step) = pending.pop() {
+        visited += 1;
+        if visited > MAX_OCCURRENCES || step.path.len() > MAX_DEPTH {
+            return Err("The Fusion 360 file has too many components.".to_owned());
+        }
+        let Some(layout) = &layouts[step.source] else {
+            continue;
+        };
+        let placement = step.placements[step.path.len()];
+        for (file, visible) in layout.files.get(&step.definition).into_iter().flatten() {
+            parts.push(Part {
+                source: step.source,
+                file: file.clone(),
+                placement,
+                visible: visible.clone(),
+            });
+        }
+        for child in layout.children.get(&step.definition).into_iter().flatten() {
+            let mut path = step.path.clone();
+            path.push((step.source, child.id));
+            // A position is relative to the component that its path starts in.
+            let position = |start: usize| {
+                let mut key: Vec<u64> = path[start..].iter().map(|(_, id)| *id).collect();
+                key.sort_unstable();
+                let positions = &layouts[path[start].0].as_ref()?.positions;
+                Some(step.placements[start] * *positions.get(&key)?)
+            };
+            let placement = (0..path.len())
+                .find_map(position)
+                .unwrap_or(placement * child.placement);
+            let mut placements = step.placements.clone();
+            placements.push(placement);
+            match child.target {
+                Target::Definition(definition) => pending.push(Step {
+                    source: step.source,
+                    definition,
+                    path,
+                    placements,
+                }),
+                Target::Linked(source) => {
+                    enter(source, path, placements, &mut pending, &mut parts);
+                }
+                Target::Missing => missing = true,
+            }
+        }
+    }
+    Ok((parts, missing))
 }
 
 struct Design<'a> {
@@ -314,14 +579,19 @@ impl<'a> Design<'a> {
                 }
             }
         }
-        // All records of a class have the same type number; others are only
-        // similar by chance.
+        // All records of a class have the same type number. Others are only
+        // similar by chance, mostly with a number of another class.
+        let mut uses: HashMap<&[u8], usize> = HashMap::new();
+        for (number, ids) in types.values().flatten() {
+            *uses.entry(number).or_default() += ids.len();
+        }
         let types: HashMap<&str, &[u8]> = types
             .into_iter()
             .filter_map(|(class, numbers)| {
-                let best = numbers
-                    .into_iter()
-                    .max_by_key(|(number, ids)| (ids.len(), *number))?;
+                let best = numbers.into_iter().max_by_key(|(number, ids)| {
+                    let own = ids.len() * 2 > uses[number];
+                    (ids.len(), own, *number)
+                })?;
                 Some((class, best.0))
             })
             .collect();
@@ -370,8 +640,28 @@ impl<'a> Design<'a> {
             })
     }
 
-    /// Follows the occurrences from the root. `None` if they cannot be read.
-    fn placed_files(&self) -> Option<Vec<Part>> {
+    /// References to records of a class in linked designs. These have a mark of
+    /// the design, in newer files a number and in older ones a text, and the
+    /// GUID of the class.
+    fn linked_references<'b>(
+        data: &'b [u8],
+        class: &'b str,
+    ) -> impl Iterator<Item = (u64, &'b [u8])> + 'b {
+        (LINK_NUMBER_LEN..data.len()).filter_map(move |offset| {
+            if data[offset - 1] != 0 || !guid_at(data, offset)?.0.starts_with(class) {
+                return None;
+            }
+            [LINK_NUMBER_LEN, LINK_TEXT_LEN]
+                .into_iter()
+                .find_map(|len| {
+                    let link = data.get(offset.checked_sub(len)?..offset)?;
+                    (link[0] == 1 && link[9] == 1).then(|| Some((u64_at(link, 1)?, &link[10..])))?
+                })
+        })
+    }
+
+    /// Reads how the components are placed. `None` if they cannot be read.
+    fn layout(&self, links: &HashMap<String, usize>) -> Option<Layout> {
         let mut files: HashMap<u64, Vec<(String, Vec<bool>)>> = HashMap::new();
         let owner = |link| {
             let mut definitions = self.of_class(DEFINITION);
@@ -398,15 +688,20 @@ impl<'a> Design<'a> {
             }
         }
 
-        let mut children: HashMap<u64, Vec<Occurrence>> = HashMap::new();
+        let mut components: HashMap<u64, Vec<Occurrence>> = HashMap::new();
         let mut placed = HashSet::new();
         for (id, data) in self.of_class(OCCURRENCE) {
             // The occurrence of the root is not inside of a component.
             let Some(parent) = self.reference(data, COMPONENT) else {
                 continue;
             };
-            let definition = self.reference(data, DEFINITION)?;
-            placed.insert(definition);
+            let target = if let Some(definition) = self.reference(data, DEFINITION) {
+                placed.insert(definition);
+                Target::Definition(definition)
+            } else {
+                let link = texts(data).find_map(|text| links.get(&text).copied());
+                link.map_or(Target::Missing, Target::Linked)
+            };
             // Only current occurrences are listed in their component. The
             // records of others remain in the file.
             let listed = |(_, component): &(&str, &[u8])| {
@@ -416,72 +711,49 @@ impl<'a> Design<'a> {
             if !self.records.get(&parent).is_some_and(listed) {
                 continue;
             }
-            children.entry(parent).or_default().push(Occurrence {
+            components.entry(parent).or_default().push(Occurrence {
                 id,
-                definition,
+                target,
                 placement: placement(data).map_or(DMat4::IDENTITY, |(matrix, _)| matrix),
             });
         }
-        // Later records replace earlier ones.
-        let positions: HashMap<Vec<u64>, DMat4> = self
-            .of_class(POSITION)
-            .filter_map(|(_, data)| self.position(data))
-            .collect();
-
-        // Every step has the path of occurrences, and the placements of the
-        // components on the way including its own.
-        let mut pending: Vec<(u64, Vec<u64>, Vec<DMat4>)> = self
+        let children = self
             .of_class(DEFINITION)
-            .filter(|(id, _)| !placed.contains(id))
-            .map(|(id, _)| (id, Vec::new(), vec![DMat4::IDENTITY]))
+            .filter_map(|(id, data)| {
+                let component = self.reference(data, COMPONENT)?;
+                Some((id, components.remove(&component)?))
+            })
             .collect();
-        let mut parts = Vec::new();
-        let mut visited = 0;
-        while let Some((definition, path, placements)) = pending.pop() {
-            visited += 1;
-            if visited > MAX_OCCURRENCES || path.len() > MAX_DEPTH {
-                return None;
-            }
-            let placement = placements[path.len()];
-            for (file, visible) in files.get(&definition).into_iter().flatten() {
-                parts.push(Part {
-                    file: file.clone(),
-                    placement,
-                    visible: visible.clone(),
-                });
-            }
-            let component = self.reference(self.records.get(&definition)?.1, COMPONENT);
-            for child in component
-                .and_then(|id| children.get(&id))
-                .into_iter()
-                .flatten()
-            {
-                let mut path = path.clone();
-                path.push(child.id);
-                // A position is relative to the component that its path starts in.
-                let position = |start: usize| {
-                    let mut key = path[start..].to_vec();
-                    key.sort_unstable();
-                    Some(placements[start] * *positions.get(&key)?)
-                };
-                let placement = (0..path.len())
-                    .find_map(position)
-                    .unwrap_or(placement * child.placement);
-                let mut placements = placements.clone();
-                placements.push(placement);
-                pending.push((child.definition, path, placements));
-            }
-        }
-        Some(parts).filter(|parts| !parts.is_empty())
+        Some(Layout {
+            files,
+            children,
+            roots: self
+                .of_class(DEFINITION)
+                .map(|(id, _)| id)
+                .filter(|id| !placed.contains(id))
+                .collect(),
+            // Later records replace earlier ones.
+            positions: self
+                .of_class(POSITION)
+                .filter_map(|(_, data)| self.position(data))
+                .collect(),
+        })
     }
 
     /// Position of an occurrence, and the ids of all occurrences on the way to
     /// it. These are sorted, because their order in the record varies.
     fn position(&self, data: &[u8]) -> Option<(Vec<u64>, DMat4)> {
         let (matrix, end) = placement(data)?;
-        let mut path: Vec<u64> = self.references(&data[..end - 128], OCCURRENCE).collect();
+        let data = &data[..end - 128];
+        let mut path: Vec<u64> = self.references(data, OCCURRENCE).collect();
         path.sort_unstable();
         path.dedup();
+        // Different designs can have the same ids.
+        let mut linked: Vec<_> = Self::linked_references(data, OCCURRENCE).collect();
+        linked.sort_unstable();
+        linked.dedup();
+        path.extend(linked.into_iter().map(|(id, _)| id));
+        path.sort_unstable();
         (1..=MAX_DEPTH)
             .contains(&path.len())
             .then_some((path, matrix))
@@ -497,6 +769,25 @@ impl<'a> Design<'a> {
         bodies.sort_unstable();
         bodies.into_iter().map(|(_, visible)| visible).collect()
     }
+}
+
+/// The GUIDs that are stored as UTF-16 text.
+fn texts(data: &[u8]) -> impl Iterator<Item = String> + '_ {
+    (0..data.len()).filter_map(|offset| text_at(data, offset))
+}
+
+/// Reads a GUID that is stored as UTF-16 text with its length.
+fn text_at(data: &[u8], offset: usize) -> Option<String> {
+    if u32_at(data, offset)? as usize != GUID_LEN {
+        return None;
+    }
+    let start = offset + 4;
+    data.get(start..start + GUID_LEN * 2)?
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[low, high]| (*high == 0).then(|| char::from(low.to_ascii_lowercase())))
+        .collect()
 }
 
 /// Name of the body file in a record, and the reference before it, which
@@ -522,21 +813,30 @@ fn body_file(data: &[u8]) -> Option<(String, &[u8])> {
 
 /// Index of a body in its file, and whether it is visible.
 fn body_state(data: &[u8]) -> Option<(u32, bool)> {
-    // Four unset numbers and an opacity follow the visibility.
-    let mut marker = Vec::new();
-    for _ in 0..4 {
-        marker.extend_from_slice(&(-1.0f64).to_le_bytes());
-    }
-    marker.extend_from_slice(&1.0f32.to_le_bytes());
-    let start = data
-        .windows(marker.len())
-        .position(|window| window == marker)?;
-    let index = u32_at(data, start.checked_sub(15)?)?;
-    match data[start - 1] {
-        0 => Some((index, false)),
-        1 => Some((index, true)),
-        _ => None,
-    }
+    let text_len = 4 + GUID_LEN * 2;
+    let guid = (0..data.len()).find(|offset| text_at(data, *offset).is_some())?;
+    let start = guid + text_len + 16;
+    let index = u32_at(data, start)?;
+    // Newer versions have one more flag after the index.
+    [1, 0].into_iter().find_map(|extra| {
+        let appearance = start + 4 + extra + 4;
+        // A body with its own appearance has the id and four numbers of the
+        // colour, others have a packed colour. Two flags follow.
+        let flags = match text_at(data, appearance) {
+            Some(_) => appearance + text_len + 16,
+            None => {
+                let unset = (-1.0f64).to_le_bytes().repeat(4);
+                let flags = appearance + 4;
+                data.get(flags + 2..)?
+                    .starts_with(&unset)
+                    .then_some(flags)?
+            }
+        };
+        match data.get(flags..flags + 2)? {
+            [1, visible @ (0 | 1)] => Some((index, *visible == 1)),
+            _ => None,
+        }
+    })
 }
 
 /// Finds a row-major matrix without scaling, and returns the offset after it.
@@ -618,20 +918,83 @@ mod tests {
     #[test]
     fn skips_the_originals_of_base_features() {
         let part = |visible: &[bool]| Part {
+            source: 0,
             file: String::new(),
             placement: DMat4::IDENTITY,
             visible: visible.to_vec(),
         };
-        assert_eq!(part(&[true, false, true]).shown(3), [0, 2]);
-        assert_eq!(part(&[true, false, true]).shown(5), [2, 4]);
+        assert_eq!(part(&[true, false, true]).shown(&[true; 3]), [0, 2]);
+        assert_eq!(part(&[true, false, true]).shown(&[true; 5]), [2, 4]);
+        // A helper body without an identity is not in the design.
+        assert_eq!(part(&[true]).shown(&[true, false]), [0]);
         // Unknown bodies are shown.
-        assert_eq!(part(&[]).shown(2), [0, 1]);
-        assert_eq!(part(&[false, false, false]).shown(2), [0, 1]);
+        assert_eq!(part(&[]).shown(&[true, false]), [0, 1]);
+        assert_eq!(part(&[false, false, false]).shown(&[true; 2]), [0, 1]);
     }
 
     /// A flag and an id, as records refer to each other.
     fn link(id: u64) -> Vec<u8> {
         [&[1][..], &id.to_le_bytes(), &[0, 0]].concat()
+    }
+
+    fn guid() -> Vec<u8> {
+        let text = "0123abcd-0123-0123-0123-0123456789ab";
+        let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+        (GUID_LEN as u32)
+            .to_le_bytes()
+            .into_iter()
+            .chain(units)
+            .collect()
+    }
+
+    /// The first body in its file, with the data that follows the index.
+    fn body_record(state: &[u8]) -> Vec<u8> {
+        [&guid()[..], &[0; 16], &1u32.to_le_bytes(), state].concat()
+    }
+
+    #[test]
+    fn reads_the_visibility_of_bodies_with_an_appearance() {
+        for visible in [0, 1] {
+            let colour = [0.5f32, 0.5, 0.5, 1.0].map(f32::to_le_bytes).concat();
+            let state = [&[1, 25, 0, 0, 0][..], &guid(), &colour, &[1, visible]].concat();
+            let expected = Some((1, visible == 1));
+            assert_eq!(body_state(&body_record(&state)), expected);
+            // Older versions do not have the first flag.
+            assert_eq!(body_state(&body_record(&state[1..])), expected);
+        }
+        assert_eq!(body_state(&body_record(&[])), None);
+        assert_eq!(body_state(&[]), None);
+    }
+
+    #[test]
+    fn places_linked_designs() {
+        // The tail is linked by another linked design.
+        check(
+            &load("example.f3z"),
+            [-79.45, -109.38, -19.57],
+            [79.45, 58.35, 81.10],
+            26_143.4,
+        );
+    }
+
+    #[test]
+    fn reports_linked_designs_that_are_missing() {
+        let bytes = std::fs::read("tests/fixtures/example.f3z").unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(&bytes[..])).unwrap();
+        let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for index in 0..archive.len() {
+            let file = archive.by_index_raw(index).unwrap();
+            if !file.name().unwrap().starts_with("341f80bb") {
+                output.raw_copy_file(file).unwrap();
+            }
+        }
+        let bytes = output.finish().unwrap().into_inner();
+        let (mesh, warning) = parse(&bytes).unwrap();
+        assert!(!mesh.triangles.is_empty());
+        assert_eq!(
+            warning.as_deref(),
+            Some("Some linked designs are not in the file.")
+        );
     }
 
     #[test]
@@ -647,9 +1010,13 @@ mod tests {
             .concat()
         };
         let body = |file: Vec<u8>, visible: u8| {
-            let state = [&1u32.to_le_bytes()[..], &[0; 10], &[visible]].concat();
-            let unset = (-1.0f64).to_le_bytes().repeat(4);
-            [file, state, unset, 1.0f32.to_le_bytes().to_vec()].concat()
+            let colour = [&[1][..], &[0; 8], &[1, visible]].concat();
+            [
+                file,
+                body_record(&colour),
+                (-1.0f64).to_le_bytes().repeat(4),
+            ]
+            .concat()
         };
         // The root component 2 lists occurrence 10, but not 11. The files have
         // the ids 100 and 101, and 102 is a sketch that no definition owns.
@@ -672,7 +1039,9 @@ mod tests {
             .iter()
             .map(|(id, class, data)| (*id, (*class, data.as_slice())))
             .collect();
-        let parts = Design { records }.placed_files().unwrap();
+        let layout = Design { records }.layout(&HashMap::new());
+        let (parts, missing) = placed_parts(&[Source::default()], &[layout]).unwrap();
+        assert!(!missing);
         assert_eq!(parts.len(), 1);
         assert_eq!(parts[0].file, "BREP.shown.smb");
         assert_eq!(parts[0].visible, [true]);

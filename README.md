@@ -6,12 +6,13 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
 - Open a model via dialog, CLI argument, drag & drop, or `Ctrl/Cmd+O`
 - Reload the current file from disk (`Ctrl/Cmd+R`)
+- Files load in the background, with an indicator; the window stays responsive
 - Recent files list, with configurable limit and option to remember the last folder
 - Built-in third-party license viewer (generated at compile time from `Cargo.lock`)
 - Settings and window state persisted between runs
@@ -29,7 +30,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -113,6 +114,7 @@ cargo run --release -- tests/fixtures/example.dae
 cargo run --release -- tests/fixtures/example.dwg
 cargo run --release -- tests/fixtures/example.dxf
 cargo run --release -- tests/fixtures/example.f3d
+cargo run --release -- tests/fixtures/example.f3z
 cargo run --release -- tests/fixtures/example.fbx
 cargo run --release -- tests/fixtures/example.FCStd
 cargo run --release -- tests/fixtures/example.gltf
@@ -189,9 +191,10 @@ xdg-mime default cad-viewer.desktop model/step
   as ACIS text (up to AutoCAD 2010), lines, arcs, circles, ellipses, splines, helices, polylines,
   block references, and dimensions are shown; hidden layers are skipped. `$INSUNITS` is converted to
   millimetres. Binary DXF, text, hatches, and colours are not supported.
-- **F3D** — Autodesk Fusion 360 designs. The finished bodies of all components are shown at their positions
-  and converted to millimetres; hidden bodies are skipped, but hidden components are shown. Linked
-  designs (`.f3z`), sketches, meshes, and appearances are not supported.
+- **F3D** / **F3Z** — Autodesk Fusion 360 designs, and archives that contain a design with its linked designs.
+  The finished bodies of all components are shown at their positions and converted to millimetres;
+  hidden bodies are skipped, but hidden components are shown. Sketches, meshes, and appearances are
+  not supported, and neither are archives from about 2016.
 - **FBX** — Binary FBX 7.x files (including 7500+ 64-bit nodes and compressed arrays). Mesh polygons
   are triangulated, node hierarchy and geometric transforms are applied, and `UnitScaleFactor` is
   converted to millimetres. ASCII FBX files are not supported.
@@ -271,7 +274,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -300,7 +303,7 @@ xdg-mime default cad-viewer.desktop model/step
         ├── drawing.rs         # curve and block helpers (DWG, DXF)
         ├── dwg.rs             # AutoCAD DWG parser
         ├── dxf.rs              # AutoCAD ASCII DXF parser
-        ├── f3d.rs              # Autodesk Fusion 360 archive parser
+        ├── f3d.rs              # Autodesk Fusion 360 design and archive parser
         ├── fbx.rs              # binary FBX parser
         ├── fcstd.rs            # FreeCAD FCStd document and OpenCASCADE BREP parser
         ├── files.rs            # search for the part files of assemblies (IAM, SLDASM)
@@ -308,6 +311,7 @@ xdg-mime default cad-viewer.desktop model/step
         ├── iam/                # Autodesk Inventor assembly reader
         ├── igs.rs              # IGES trimmed surface and curve parser
         ├── ipt.rs             # Autodesk Inventor part parser
+        ├── json.rs            # JSON parser (F3Z, GLTF)
         ├── obj.rs              # Wavefront OBJ polygon mesh parser
         ├── off.rs              # Geomview OFF polygon mesh parser
         ├── ole.rs              # OLE2 compound document reader (IAM, IPT, SLDASM, SLDPRT, PAR, PSM)

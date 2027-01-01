@@ -65,6 +65,7 @@
     <comment>Autodesk Fusion 360 design</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.f3d"/>
+    <glob pattern="*.f3z"/>
   </mime-type>
   <mime-type type="application/vnd.autodesk.fbx">
     <comment>Autodesk FBX 3D model</comment>

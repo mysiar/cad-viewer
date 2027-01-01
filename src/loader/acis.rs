@@ -421,6 +421,17 @@ impl Model {
         self.bodies().count()
     }
 
+    /// Whether each body has an attribute or an id.
+    pub fn body_identities(&self) -> Vec<bool> {
+        self.bodies()
+            .map(|body| {
+                let attribute = matches!(body.tokens.first(), Some(Token::Ref(Some(_))));
+                let id = matches!(body.tokens.get(1), Some(Token::Number(id)) if *id >= 0.0);
+                attribute || id
+            })
+            .collect()
+    }
+
     fn bodies(&self) -> impl Iterator<Item = &Record> {
         self.records.iter().filter(|record| record.is("body"))
     }

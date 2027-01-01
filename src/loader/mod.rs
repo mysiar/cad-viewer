@@ -13,6 +13,7 @@ mod gltf;
 mod iam;
 mod igs;
 mod ipt;
+mod json;
 mod obj;
 mod off;
 mod ole;
@@ -71,6 +72,7 @@ pub enum ModelFormat {
     Dwg,
     Dxf,
     F3d,
+    F3z,
     Fbx,
     FcStd,
     Glb,
@@ -109,6 +111,7 @@ impl ModelFormat {
             Self::Dwg => "DWG",
             Self::Dxf => "DXF",
             Self::F3d => "Fusion 360",
+            Self::F3z => "Fusion 360 archive",
             Self::Fbx => "FBX",
             Self::FcStd => "FCStd",
             Self::Glb => "GLB",
@@ -153,6 +156,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".f3d") {
         let (raw, warning) = f3d::parse(bytes)?;
         (raw, ModelFormat::F3d, 1, warning)
+    } else if lower.ends_with(".f3z") {
+        let (raw, warning) = f3d::parse(bytes)?;
+        (raw, ModelFormat::F3z, 1, warning)
     } else if lower.ends_with(".3dm") {
         let (raw, objects, warning) = rhino::parse(bytes)?;
         (raw, ModelFormat::Rhino, objects, warning)
@@ -241,7 +247,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -482,6 +488,7 @@ mod tests {
             ("3dm", ["a.3dm", "a.3DM"], ModelFormat::Rhino),
             ("brep", ["a.brep", "a.BRP"], ModelFormat::Brep),
             ("f3d", ["a.f3d", "a.F3D"], ModelFormat::F3d),
+            ("f3z", ["a.f3z", "a.F3Z"], ModelFormat::F3z),
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
             ("sat", ["a.sat", "a.SAT"], ModelFormat::Sat),
             ("scad", ["a.scad", "a.SCAD"], ModelFormat::Scad),
