@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -123,6 +123,7 @@ cargo run --release -- tests/fixtures/example.ply
 cargo run --release -- tests/fixtures/example.sat
 cargo run --release -- tests/fixtures/example.scad
 cargo run --release -- tests/fixtures/example.skp
+cargo run --release -- tests/fixtures/example.sldasm
 cargo run --release -- tests/fixtures/example.sldprt
 cargo run --release -- tests/fixtures/example.par
 cargo run --release -- tests/fixtures/example.step
@@ -222,8 +223,13 @@ xdg-mime default cad-viewer.desktop model/step
 - **SKP** — SketchUp models saved by version 7 to 2020. Faces, loose edges, groups, and components are
   shown; hidden entities and layers are skipped. Files of version 2021 or newer have to be saved as an
   older version first. Materials and textures are ignored.
-- **SLDPRT** — SOLIDWORKS parts. The bodies of the first configuration are read from the embedded
-  Parasolid data. Assemblies (`.sldasm`) and appearances are not supported.
+- **SLDASM** — SOLIDWORKS assemblies. The parts are shown at their saved positions, and hidden and suppressed
+  components are left out. Part files are looked up next to the assembly, in folders with the same names as
+  before, and in the folders below it. For parts that are not found, the coarser display mesh inside of the
+  assembly is shown. Cuts and welds that were made in the assembly, and appearances, are not supported.
+- **SLDPRT** — SOLIDWORKS parts. The bodies are read from the embedded Parasolid data: those of the
+  configuration that was shown last if the file has them, and of the first one otherwise. If they can't be
+  read, or faces come out wrong, the saved display mesh is shown. Appearances are not supported.
 - **PAR, PSM** — Solid Edge parts and sheet metal. All design bodies are read from the embedded Parasolid
   data. Assemblies (`.asm`), drawings, sketches, and colours are not supported.
 - **STEP** — AP203, AP214, and AP242 files (`.step`/`.stp`). Solids, surface models, tessellated shapes,
@@ -260,7 +266,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -297,7 +303,7 @@ xdg-mime default cad-viewer.desktop model/step
         ├── ipt.rs             # Autodesk Inventor part parser
         ├── obj.rs              # Wavefront OBJ polygon mesh parser
         ├── off.rs              # Geomview OFF polygon mesh parser
-        ├── ole.rs              # OLE2 compound document reader (IPT, SLDPRT, PAR, PSM)
+        ├── ole.rs              # OLE2 compound document reader (IPT, SLDASM, SLDPRT, PAR, PSM)
         ├── parasolid.rs        # Parasolid XT parser (X_T, SLDPRT, PAR, PSM)
         ├── patch.rs           # meshing of faces with edges in surface parameters (BREP, FCStd, 3DM)
         ├── ply.rs              # Stanford PLY mesh parser
@@ -306,6 +312,7 @@ xdg-mime default cad-viewer.desktop model/step
         ├── scad/               # OpenSCAD parser, interpreter, and solid modeling
         ├── skp.rs              # SketchUp model parser
         ├── solidedge.rs        # Solid Edge part container reader
+        ├── sldasm/             # SOLIDWORKS assembly reader
         ├── sldprt.rs           # SOLIDWORKS part container reader
         ├── step.rs             # STEP (ISO 10303-21) parser
         ├── stl.rs              # binary and ASCII STL parser

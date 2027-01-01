@@ -220,11 +220,11 @@ const SCHEMA: &[(u32, &str)] = &[
     (141, "owner:p next:p previous:p shared_geometry:p"),
     (
         163,
-        "axis_pt:v axis_dir:v point:v hand:c turns:i pitch:f tol:f",
+        "axis_pt:v axis_dir:v hand:c turns:i pitch:f gap:f tol:f",
     ),
     (
         184,
-        "axis_pt:v axis_dir:v hand:c turns:i pitch:f gap:f tol:f",
+        "axis_pt:v axis_dir:v point:v hand:c turns:i pitch:f tol:f",
     ),
 ];
 
@@ -1564,6 +1564,17 @@ mod tests {
         let volume = volume(&triangles);
         assert!((volume / expected - 1.0).abs() < 0.012, "{volume}");
         assert_eq!(open_edges(&weld(&triangles, 1.0).unwrap()), 0);
+    }
+
+    #[test]
+    fn reads_both_kinds_of_threads() {
+        // Only the one for curves has a point on the helix, and only the one
+        // for surfaces has a gap.
+        let nodes = "184 2 0 0 0 0 0 1 1 0 0 +0 5 .5 .001 \
+            163 3 0 0 0 0 0 1 +0 5 .5 .1 .001 ";
+        let model = Model::read(&text_file(nodes)).unwrap();
+        assert_eq!(model.nodes[&2].vector("point"), Some(DVec3::X));
+        assert_eq!(model.nodes[&3].number("gap"), Some(0.1));
     }
 
     #[test]

@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2027-01-01
+
+### Added
+
+- SOLIDWORKS assembly (`.sldasm`) loading: parts and sub-assemblies at their saved positions, without hidden and suppressed components. Part files are also found if the folder was moved, and missing ones are replaced by the display mesh inside of the assembly
+- SLDPRT files whose bodies can't be read, or come out with wrong faces, are shown with their saved display mesh
+- File dialog filter, About dialog entry, and Linux file type for the format
+- SOLIDWORKS assembly sample with tests
+
+### Changed
+
+- SLDPRT files show the configuration that was active when they were saved, if the file has its bodies
+
+### Fixed
+
+- SLDPRT parts that were imported from other programs could not be opened
+- Parts with threads in Parasolid data (X_T, SLDPRT, PAR, PSM) could not be opened
+
 ## [1.7.0] - 2027-01-01
 
 ### Added
