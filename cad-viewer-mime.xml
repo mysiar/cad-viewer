@@ -105,6 +105,10 @@
     <sub-class-of type="application/x-ole-storage"/>
     <glob pattern="*.ipt"/>
   </mime-type>
+  <mime-type type="model/jt">
+    <comment>Siemens JT 3D model</comment>
+    <glob pattern="*.jt"/>
+  </mime-type>
   <mime-type type="model/vnd.off">
     <comment>OFF 3D model</comment>
     <glob pattern="*.off"/>

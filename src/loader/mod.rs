@@ -14,6 +14,7 @@ mod iam;
 mod igs;
 mod ipt;
 mod json;
+mod jt;
 mod obj;
 mod off;
 mod ole;
@@ -79,6 +80,7 @@ pub enum ModelFormat {
     Gltf,
     Igs,
     Ipt,
+    Jt,
 }
 
 impl ModelFormat {
@@ -118,6 +120,7 @@ impl ModelFormat {
             Self::Gltf => "GLTF",
             Self::Igs => "IGES",
             Self::Ipt => "IPT",
+            Self::Jt => "JT",
         }
     }
 }
@@ -165,6 +168,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".sldasm") {
         let (raw, objects, warning) = sldasm::parse(bytes, base_dir)?;
         (raw, ModelFormat::SldAsm, objects, warning)
+    } else if lower.ends_with(".jt") {
+        let (raw, objects, warning) = jt::parse(bytes, base_dir)?;
+        (raw, ModelFormat::Jt, objects, warning)
     } else if lower.ends_with(".iam") {
         let (raw, objects, warning) = iam::parse(bytes, base_dir)?;
         (raw, ModelFormat::Iam, objects, warning)
@@ -247,7 +253,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -480,6 +486,14 @@ mod tests {
                 assert!(error < 0.01, "{name}: {value} instead of {expected:?}");
             }
         }
+    }
+
+    #[test]
+    fn dispatches_jt_by_extension() {
+        let bytes = std::fs::read("tests/fixtures/example.jt").unwrap();
+        let loaded = load_bytes("model.JT", &bytes).unwrap();
+        assert_eq!(loaded.format, ModelFormat::Jt);
+        assert_eq!(loaded.object_count, 36);
     }
 
     #[test]

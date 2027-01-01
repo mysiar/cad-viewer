@@ -1,0 +1,16 @@
+Applies to: example.jt (without coarser shapes, exact surfaces, annotations, and other data that the viewer does not use)
+Original name: NIST-MTC-Assembly/NX/NIST mtc crada assembly.jt
+License: public domain in the United States
+
+Source: https://www.nist.gov/document/nist-cad-models-mtc-assembly
+Obtained from: https://github.com/jchultarsky101/pmix (tests/fixtures/jt)
+Commit: 7fdaed5404678bdda689aa879c27b36441b1fc55
+
+----------
+
+Statement of the project above:
+
+NIST work is not subject to copyright in the United States and is in the public domain. The NIST
+logo must not be used to imply endorsement.
+
+https://www.nist.gov/disclaimer

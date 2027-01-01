@@ -45,8 +45,8 @@ extrusion, and hidden objects and layers.
 
 These files are unchanged apart from their names, except for `example.stp`, which was exported from
 the original FreeCAD document, `example.brep`, which was turned upside down and converted from STEP,
-`example.f3d`, whose material library was removed, and `example.f3z`, which only has the data that the
-viewer uses. They are not covered by the license of this
+`example.f3d`, whose material library was removed, and `example.f3z` and `example.jt`, which only have the
+data that the viewer uses. They are not covered by the license of this
 project. Each `LICENSE.<extension>.txt` has the license text, original name, and commit.
 
 | File | Source | License |
@@ -58,6 +58,7 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example.f3z` | [Bio-inspired ornithopter](https://github.com/Degas01/bio-inspired_ornithopter) | MIT |
 | `example.iam` and the parts in `example_iam` | [opcua_fusion_test_servers_and_hardware](https://github.com/roshbeng/opcua_fusion_test_servers_and_hardware) | MIT |
 | `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
+| `example.jt` | [NIST box assembly](https://www.nist.gov/document/nist-cad-models-mtc-assembly) | Public domain (US) |
 | `example.par` | [HeliostatV2](https://github.com/JustMakeAnything/HeliostatV2) | MIT |
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
 | `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |
