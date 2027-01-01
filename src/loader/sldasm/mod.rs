@@ -6,13 +6,12 @@
 //! parts that are missing.
 
 pub(super) mod display;
-mod files;
 mod tree;
 
+use super::files::{file_name, names, Finder};
 use super::sldprt;
 use crate::mesh::RawMesh;
 use display::Display;
-use files::Finder;
 use glam::{Affine3A, DMat4};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -25,7 +24,7 @@ const PACKED_HEADER_LEN: usize = 24;
 const MAX_DEPTH: usize = 64;
 const MAX_PLACED: usize = 1_000_000;
 const MAX_TRIANGLES: usize = 50_000_000;
-const MAX_NAMED: usize = 3;
+const EXTENSIONS: &[&str] = &[".sldprt"];
 /// Assemblies are stored in metres.
 const MILLIMETRES: f64 = 1000.0;
 
@@ -73,7 +72,7 @@ pub fn parse(
     )?;
 
     let display = Display::new(streams);
-    let mut finder = base_dir.map(|base| Finder::new(base, tree.file(root)));
+    let mut finder = base_dir.map(|base| Finder::new(base, tree.file(root), EXTENSIONS));
     let mut output = RawMesh::default();
     let mut shown = 0;
     let mut missing = BTreeSet::new();
@@ -190,20 +189,6 @@ fn leaf(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name)
 }
 
-/// The name of a file with a Windows path.
-fn file_name(path: &str) -> &str {
-    path.rsplit(['\\', '/']).next().unwrap_or(path)
-}
-
-fn names(files: &BTreeSet<String>) -> String {
-    let mut text: Vec<&str> = files.iter().take(MAX_NAMED).map(String::as_str).collect();
-    let more = format!("{} more", files.len().saturating_sub(MAX_NAMED));
-    if files.len() > MAX_NAMED {
-        text.push(&more);
-    }
-    text.join(", ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,7 +223,7 @@ mod tests {
     #[test]
     fn finds_parts_at_another_place() {
         let base = Path::new("tests/fixtures");
-        let mut finder = Finder::new(base, r"C:\Work\Robot\quadruped.sldasm");
+        let mut finder = Finder::new(base, r"C:\Work\Robot\quadruped.sldasm", EXTENSIONS);
         for saved in [
             r"C:\Work\Robot\example_sldasm\body.sldprt",
             r"D:\Other\EXAMPLE_sldasm\Body.SLDPRT",

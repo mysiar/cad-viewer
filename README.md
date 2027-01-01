@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -118,6 +118,7 @@ cargo run --release -- tests/fixtures/example.FCStd
 cargo run --release -- tests/fixtures/example.gltf
 cargo run --release -- tests/fixtures/example.glb
 cargo run --release -- tests/fixtures/example.igs
+cargo run --release -- tests/fixtures/example.iam
 cargo run --release -- tests/fixtures/example.ipt
 cargo run --release -- tests/fixtures/example.ply
 cargo run --release -- tests/fixtures/example.sat
@@ -208,9 +209,13 @@ xdg-mime default cad-viewer.desktop model/step
   S/G/D/P/T records are parsed, and trimmed parametric surfaces (entity 144) over planes (108) and
   surfaces of revolution (120) are tessellated using their trim boundaries (142) and curve entities
   (lines, circular arcs, composite curves) with 124 transformation matrices.
+- **IAM** — Autodesk Inventor assemblies. The parts are shown at their saved positions, and components
+  that are hidden in the active view are left out. Inventor assemblies don't contain any shapes, so the part
+  files are needed: they are looked up next to the assembly, in folders with the same names as before, and
+  in the folders below it. Cuts and welds that were made in the assembly, and appearances, are not supported.
 - **IPT** — Autodesk Inventor parts. The boundary representation of the finished part is tessellated
   and converted to millimetres. Procedural surfaces without a stored B-spline approximation are
-  spanned from their edges. Assemblies (`.iam`), sketches, and appearances are not supported.
+  spanned from their edges. Sketches and appearances are not supported.
 - **PLY** — Stanford polygon meshes in ASCII or binary form (both byte orders). Faces, triangle strips,
   and edges are supported; colours and normals are ignored, and point clouds are not displayed. Units
   are assumed to be millimetres.
@@ -266,7 +271,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -298,16 +303,19 @@ xdg-mime default cad-viewer.desktop model/step
         ├── f3d.rs              # Autodesk Fusion 360 archive parser
         ├── fbx.rs              # binary FBX parser
         ├── fcstd.rs            # FreeCAD FCStd document and OpenCASCADE BREP parser
+        ├── files.rs            # search for the part files of assemblies (IAM, SLDASM)
         ├── gltf.rs             # glTF (GLTF) and binary glTF (GLB) parser
+        ├── iam/                # Autodesk Inventor assembly reader
         ├── igs.rs              # IGES trimmed surface and curve parser
         ├── ipt.rs             # Autodesk Inventor part parser
         ├── obj.rs              # Wavefront OBJ polygon mesh parser
         ├── off.rs              # Geomview OFF polygon mesh parser
-        ├── ole.rs              # OLE2 compound document reader (IPT, SLDASM, SLDPRT, PAR, PSM)
+        ├── ole.rs              # OLE2 compound document reader (IAM, IPT, SLDASM, SLDPRT, PAR, PSM)
         ├── parasolid.rs        # Parasolid XT parser (X_T, SLDPRT, PAR, PSM)
         ├── patch.rs           # meshing of faces with edges in surface parameters (BREP, FCStd, 3DM)
         ├── ply.rs              # Stanford PLY mesh parser
         ├── rhino/              # Rhino 3DM parser
+        ├── rse.rs              # Autodesk Inventor segment reader (IAM, IPT)
         ├── sat.rs              # ACIS SAT/SAB file loader
         ├── scad/               # OpenSCAD parser, interpreter, and solid modeling
         ├── skp.rs              # SketchUp model parser

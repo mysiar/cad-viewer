@@ -8,7 +8,9 @@ mod dxf;
 mod f3d;
 mod fbx;
 mod fcstd;
+mod files;
 mod gltf;
+mod iam;
 mod igs;
 mod ipt;
 mod obj;
@@ -18,6 +20,7 @@ mod parasolid;
 mod patch;
 mod ply;
 mod rhino;
+mod rse;
 mod sat;
 mod scad;
 mod skp;
@@ -53,6 +56,7 @@ pub enum ModelFormat {
     Scad,
     Skp,
     SldAsm,
+    Iam,
     SldPrt,
     SolidEdge,
     Step,
@@ -90,6 +94,7 @@ impl ModelFormat {
             Self::Scad => "OpenSCAD",
             Self::Skp => "SKP",
             Self::SldAsm => "SLDASM",
+            Self::Iam => "IAM",
             Self::SldPrt => "SLDPRT",
             Self::SolidEdge => "Solid Edge",
             Self::Step => "STEP",
@@ -154,6 +159,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".sldasm") {
         let (raw, objects, warning) = sldasm::parse(bytes, base_dir)?;
         (raw, ModelFormat::SldAsm, objects, warning)
+    } else if lower.ends_with(".iam") {
+        let (raw, objects, warning) = iam::parse(bytes, base_dir)?;
+        (raw, ModelFormat::Iam, objects, warning)
     } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
         let (raw, warning) = vrml::parse(bytes, base_dir)?;
         (raw, ModelFormat::Vrml, 1, warning)
@@ -233,7 +241,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -506,6 +514,19 @@ mod tests {
             assert_eq!(loaded.object_count, 9);
             assert!(loaded.warning.is_none());
         }
+    }
+
+    #[test]
+    fn dispatches_iam_by_extension() {
+        for name in ["example.iam", "example.IAM"] {
+            let bytes = std::fs::read("tests/fixtures/example.iam").unwrap();
+            let error = load_bytes(name, &bytes).err().unwrap();
+            assert!(error.contains("rail.ipt"), "{error}");
+        }
+        let loaded = load_file(Path::new("tests/fixtures/example.iam")).unwrap();
+        assert_eq!(loaded.format, ModelFormat::Iam);
+        assert_eq!(loaded.object_count, 4);
+        assert!(loaded.warning.is_none());
     }
 
     #[test]

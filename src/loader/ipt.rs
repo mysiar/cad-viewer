@@ -1,57 +1,15 @@
 //! Autodesk Inventor part (`.ipt`) loader.
 //!
-//! An IPT file is an OLE2 compound document. Its `RSeStorage` holds pairs of
-//! streams per segment: `M…` with the segment metadata and `B…` with the
-//! zlib-compressed contents. The `PmBRepSegment` contains the finished part as
-//! an ACIS binary boundary representation, which is tessellated here.
+//! An IPT file is an OLE2 compound document with segments. The
+//! `PmBRepSegment` contains the finished part as an ACIS binary boundary
+//! representation, which is tessellated here.
 
 use super::acis;
 use super::ole::{CompoundFile, OLE_MAGIC};
+use super::rse;
 use crate::mesh::{MeshWelder, RawMesh};
-use flate2::read::ZlibDecoder;
-use std::io::Read;
 
 const BREP_SEGMENT: &str = "PmBRepSegment";
-const SEGMENT_HEADER_LEN: usize = 18;
-const MAX_SEGMENT_BYTES: u64 = 1 << 30;
-
-// ---------------------------------------------------------------------------
-// Segments
-// ---------------------------------------------------------------------------
-
-fn decompress_segment(data: &[u8]) -> Result<Vec<u8>, String> {
-    let compressed = data
-        .get(SEGMENT_HEADER_LEN..)
-        .ok_or_else(|| "The Inventor boundary representation segment is truncated.".to_owned())?;
-    let mut output = Vec::new();
-    ZlibDecoder::new(compressed)
-        .take(MAX_SEGMENT_BYTES)
-        .read_to_end(&mut output)
-        .map_err(|error| format!("Failed to decompress an Inventor segment: {error}"))?;
-    Ok(output)
-}
-
-fn find_brep_segment(file: &CompoundFile<'_>) -> Result<Vec<u8>, String> {
-    let segment_name: Vec<u8> = BREP_SEGMENT
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    for metadata in file.streams.iter().filter(|s| s.name.starts_with('M')) {
-        let Some(contents) = file.streams.iter().find(|stream| {
-            stream.name.starts_with('B') && stream.name.get(1..) == metadata.name.get(1..)
-        }) else {
-            continue;
-        };
-        let bytes = file.read_stream(metadata)?;
-        if bytes
-            .windows(segment_name.len())
-            .any(|window| window == segment_name)
-        {
-            return decompress_segment(&file.read_stream(contents)?);
-        }
-    }
-    Err("The file does not contain an Inventor part boundary representation.".to_owned())
-}
 
 pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
     if bytes.is_empty() {
@@ -61,7 +19,8 @@ pub fn parse(bytes: &[u8]) -> Result<RawMesh, String> {
         return Err("Not a valid Autodesk Inventor part file.".to_owned());
     }
     let file = CompoundFile::parse(bytes)?;
-    let segment = find_brep_segment(&file)?;
+    let segment = rse::contents(&file, BREP_SEGMENT)?
+        .ok_or("The file does not contain an Inventor part boundary representation.")?;
 
     let mut welder = MeshWelder::new();
     let mut last_error = None;
