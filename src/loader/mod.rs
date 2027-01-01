@@ -21,6 +21,7 @@ mod rhino;
 mod sat;
 mod scad;
 mod skp;
+mod sldasm;
 mod sldprt;
 mod solidedge;
 mod step;
@@ -51,6 +52,7 @@ pub enum ModelFormat {
     Sat,
     Scad,
     Skp,
+    SldAsm,
     SldPrt,
     SolidEdge,
     Step,
@@ -87,6 +89,7 @@ impl ModelFormat {
             Self::Sat => "SAT",
             Self::Scad => "OpenSCAD",
             Self::Skp => "SKP",
+            Self::SldAsm => "SLDASM",
             Self::SldPrt => "SLDPRT",
             Self::SolidEdge => "Solid Edge",
             Self::Step => "STEP",
@@ -148,6 +151,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".3dm") {
         let (raw, objects, warning) = rhino::parse(bytes)?;
         (raw, ModelFormat::Rhino, objects, warning)
+    } else if lower.ends_with(".sldasm") {
+        let (raw, objects, warning) = sldasm::parse(bytes, base_dir)?;
+        (raw, ModelFormat::SldAsm, objects, warning)
     } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
         let (raw, warning) = vrml::parse(bytes, base_dir)?;
         (raw, ModelFormat::Vrml, 1, warning)
@@ -227,7 +233,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -488,6 +494,17 @@ mod tests {
                 assert_eq!(loaded.object_count, 1);
                 assert!(loaded.mesh.model_triangle_count > 0);
             }
+        }
+    }
+
+    #[test]
+    fn dispatches_sldasm_by_extension() {
+        let bytes = std::fs::read("tests/fixtures/example.sldasm").unwrap();
+        for name in ["model.sldasm", "model.SLDASM"] {
+            let loaded = load_bytes(name, &bytes).unwrap();
+            assert_eq!(loaded.format, ModelFormat::SldAsm);
+            assert_eq!(loaded.object_count, 9);
+            assert!(loaded.warning.is_none());
         }
     }
 

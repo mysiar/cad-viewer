@@ -58,6 +58,7 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example.par` | [HeliostatV2](https://github.com/JustMakeAnything/HeliostatV2) | MIT |
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
 | `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |
+| `example.sldasm` and the parts in `example_sldasm` | [solidworks_urdf_exporter2](https://github.com/jsk-ros-pkg/solidworks_urdf_exporter2) | Apache-2.0 |
 | `example.sldprt` | [solidworks-converters](https://github.com/blussyya/solidworks-converters) | Apache-2.0 |
 | `example.stp` | [FreeCAD](https://github.com/FreeCAD/FreeCAD) assembly example | CC-BY-4.0 |
 | `example.x_t` | [SimScale Python SDK](https://github.com/SimScaleGmbH/simscale-python-sdk) | MIT |

@@ -140,6 +140,10 @@
     <comment>SOLIDWORKS part</comment>
     <glob pattern="*.sldprt"/>
   </mime-type>
+  <mime-type type="application/x-sldasm">
+    <comment>SOLIDWORKS assembly</comment>
+    <glob pattern="*.sldasm"/>
+  </mime-type>
   <mime-type type="application/x-solidedge-part">
     <comment>Solid Edge part</comment>
     <glob pattern="*.par"/>
