@@ -8,10 +8,10 @@
 
 use super::brep::{
     perpendicular, tessellate_faces, weld, Curve, CurveKind, FaceJob, Profile, SplineCurve,
-    SplineSurface, Surface, SurfaceKind, Triangle,
+    SplineSurface, Surface, SurfaceKind, Triangle, ANGULAR_STEP,
 };
 use crate::mesh::RawMesh;
-use glam::{DMat3, DVec2, DVec3, DVec4};
+use glam::{DMat3, DQuat, DVec2, DVec3, DVec4};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -1060,10 +1060,12 @@ impl Model {
                 CurveKind::Nurbs(SplineCurve::new(degree, knots, poles)?)
             }
             137 => {
-                let surface = self.surface(node.pointer("surface")?, &[], depth + 1)?;
+                let support = node.pointer("surface")?;
                 let (degree, knots, poles) = self.spline_curve(node.pointer("b_curve")?)?;
                 let spline = SplineCurve::new(degree, knots, homogeneous(&poles, 2)?)?;
-                CurveKind::Nurbs(polyline(&embedded_points(spline, &surface)?)?)
+                let support = self.support(support, depth + 1)?;
+                let points = embedded_points(spline, |uv| support.at(uv));
+                CurveKind::Nurbs(polyline(&points?)?)
             }
             _ => return None,
         };
@@ -1071,6 +1073,38 @@ impl Model {
             kind,
             reversed: node.negative(),
         })
+    }
+
+    /// The surface that the parameters of a curve refer to.
+    fn support(&self, id: u32, depth: usize) -> Option<Support> {
+        let node = self.nodes.get(&id)?;
+        match node.kind {
+            60 if depth <= MAX_DEPTH => {
+                let mut support = self.support(node.pointer("surface")?, depth + 1)?;
+                support.offset += node.number("offset")?;
+                Some(support)
+            }
+            68 => {
+                let profile = node.pointer("profile")?;
+                Some(Support {
+                    basis: Basis::Revolved {
+                        profile: self.profile(profile, depth)?,
+                        reversed: self.nodes.get(&profile)?.negative(),
+                        base: node.vector("base")?,
+                        axis: node.vector("axis")?.try_normalize()?,
+                    },
+                    offset: 0.0,
+                })
+            }
+            _ => {
+                let surface = self.surface(id, &[], depth)?;
+                let turned = surface.inward != node.negative();
+                Some(Support {
+                    basis: Basis::Surface { surface, turned },
+                    offset: 0.0,
+                })
+            }
+        }
     }
 
     /// The points of an intersection curve, including its exact ends.
@@ -1364,9 +1398,77 @@ fn polyline(points: &[DVec3]) -> Option<SplineCurve> {
     SplineCurve::new(1, knots, poles)
 }
 
+/// A surface for the curves on it. Offsets are exact here, while those of
+/// spline surfaces are approximated for faces.
+struct Support {
+    basis: Basis,
+    offset: f64,
+}
+
+enum Basis {
+    /// The parameters are the one of the profile, and the angle.
+    Revolved {
+        profile: Profile,
+        reversed: bool,
+        base: DVec3,
+        axis: DVec3,
+    },
+    /// `turned` tells that the normal is opposite to the one of the file.
+    Surface { surface: Surface, turned: bool },
+}
+
+impl Support {
+    fn at(&self, uv: DVec2) -> Option<DVec3> {
+        let point = self.basis.at(uv)?;
+        if self.offset == 0.0 {
+            return Some(point);
+        }
+        Some(point + self.basis.normal(uv, point)? * self.offset)
+    }
+}
+
+impl Basis {
+    fn at(&self, uv: DVec2) -> Option<DVec3> {
+        match self {
+            Self::Revolved {
+                profile,
+                reversed,
+                base,
+                axis,
+            } => {
+                let t = if *reversed { -uv.x } else { uv.x };
+                let point = match profile {
+                    Profile::Line { origin, direction } => *origin + *direction * t,
+                    Profile::Curve(curve) => curve.eval(t)?,
+                };
+                Some(*base + DQuat::from_axis_angle(*axis, uv.y) * (point - *base))
+            }
+            Self::Surface { surface, .. } => surface.at(uv),
+        }
+    }
+
+    fn normal(&self, uv: DVec2, point: DVec3) -> Option<DVec3> {
+        match self {
+            Self::Revolved { base, axis, .. } => {
+                let step = DVec2::X * 1.0e-6;
+                let along = self.at(uv + step)? - self.at(uv - step)?;
+                along.cross(axis.cross(point - *base)).try_normalize()
+            }
+            Self::Surface { surface, turned } => {
+                let normal = surface.natural_normal(uv)?;
+                Some(if *turned { -normal } else { normal })
+            }
+        }
+    }
+}
+
 /// Samples a curve in the parameter space of a surface.
-fn embedded_points(spline: SplineCurve, surface: &Surface) -> Option<Vec<DVec3>> {
-    const STEPS: usize = 8;
+fn embedded_points(
+    spline: SplineCurve,
+    surface: impl Fn(DVec2) -> Option<DVec3>,
+) -> Option<Vec<DVec3>> {
+    const MIN_STEPS: usize = 8;
+    const MAX_STEPS: usize = 128;
     let (low, high) = spline.domain();
     let mut breaks: Vec<f64> = spline
         .knots
@@ -1381,14 +1483,28 @@ fn embedded_points(spline: SplineCurve, surface: &Surface) -> Option<Vec<DVec3>>
     };
     let at = |t: f64| {
         let uv = curve.eval(t)?;
-        surface.at(DVec2::new(uv.x, uv.y))
+        surface(DVec2::new(uv.x, uv.y))
     };
     let mut points = vec![at(low)?];
     for span in breaks.windows(2) {
-        for step in 1..=STEPS {
-            points.push(at(
-                span[0] + (span[1] - span[0]) * step as f64 / STEPS as f64
-            )?);
+        let mut steps = MIN_STEPS;
+        loop {
+            let mut part = vec![at(span[0])?];
+            for step in 1..=steps {
+                part.push(at(
+                    span[0] + (span[1] - span[0]) * step as f64 / steps as f64
+                )?);
+            }
+            let smooth = part.windows(3).all(|p| {
+                let (first, second) = (p[1] - p[0], p[2] - p[1]);
+                first.angle_between(second) <= ANGULAR_STEP
+                    || !first.angle_between(second).is_finite()
+            });
+            if smooth || steps >= MAX_STEPS {
+                points.extend(part.drain(1..));
+                break;
+            }
+            steps *= 2;
         }
     }
     Some(points)
@@ -1458,5 +1574,40 @@ mod tests {
         assert!(parse(&text_file("")).is_err());
         assert!(parse(&text_file("999 1 ")).is_err());
         assert!(parse(&text_file("82 99999999 1 5 ")).is_err());
+    }
+
+    #[test]
+    fn samples_rings_on_surfaces_of_revolution() {
+        let ring = || {
+            // The angle changes, and the profile parameter stays the same.
+            let poles = vec![
+                DVec4::new(2.0, 0.0, 0.0, 1.0),
+                DVec4::new(2.0, std::f64::consts::TAU, 0.0, 1.0),
+            ];
+            SplineCurve::new(1, vec![0.0, 0.0, 1.0, 1.0], poles).unwrap()
+        };
+        for (offset, radius) in [(0.0, 5.0), (0.5, 4.5)] {
+            let support = Support {
+                basis: Basis::Revolved {
+                    profile: Profile::Line {
+                        origin: DVec3::X * 5.0,
+                        direction: DVec3::Z,
+                    },
+                    reversed: false,
+                    base: DVec3::ZERO,
+                    axis: DVec3::Z,
+                },
+                offset,
+            };
+            let points = embedded_points(ring(), |uv| support.at(uv)).unwrap();
+            assert!(points.len() > 48, "{}", points.len());
+            for point in points {
+                assert!((point.z - 2.0).abs() < 1.0e-9);
+                assert!(
+                    (point.truncate().length() - radius).abs() < 1.0e-6,
+                    "{point}"
+                );
+            }
+        }
     }
 }

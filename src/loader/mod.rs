@@ -22,6 +22,7 @@ mod sat;
 mod scad;
 mod skp;
 mod sldprt;
+mod solidedge;
 mod step;
 mod stl;
 mod threeds;
@@ -51,6 +52,7 @@ pub enum ModelFormat {
     Scad,
     Skp,
     SldPrt,
+    SolidEdge,
     Step,
     Usd,
     Usdz,
@@ -86,6 +88,7 @@ impl ModelFormat {
             Self::Scad => "OpenSCAD",
             Self::Skp => "SKP",
             Self::SldPrt => "SLDPRT",
+            Self::SolidEdge => "Solid Edge",
             Self::Step => "STEP",
             Self::Usd => "USD",
             Self::Usdz => "USDZ",
@@ -186,6 +189,8 @@ fn parse_model(
         (skp::parse(bytes)?, ModelFormat::Skp, 1)
     } else if lower.ends_with(".sldprt") {
         (sldprt::parse(bytes)?, ModelFormat::SldPrt, 1)
+    } else if lower.ends_with(".par") || lower.ends_with(".psm") {
+        (solidedge::parse(bytes)?, ModelFormat::SolidEdge, 1)
     } else if lower.ends_with(".usdz") {
         (usd::parse_package(bytes)?, ModelFormat::Usdz, 1)
     } else if lower.ends_with(".usdc") || lower.ends_with(".usd") {
@@ -222,7 +227,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -468,6 +473,7 @@ mod tests {
             ("scad", ["a.scad", "a.SCAD"], ModelFormat::Scad),
             ("skp", ["a.skp", "a.SKP"], ModelFormat::Skp),
             ("sldprt", ["a.sldprt", "a.SLDPRT"], ModelFormat::SldPrt),
+            ("par", ["a.par", "a.PSM"], ModelFormat::SolidEdge),
             ("step", ["a.step", "a.STP"], ModelFormat::Step),
             ("usdc", ["a.usdc", "a.USD"], ModelFormat::Usd),
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),

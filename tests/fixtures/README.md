@@ -55,6 +55,7 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example_r2000.dwg`, `example_r2004.dwg`, `example_r2007.dwg`, `example_r2018.dwg` | [BMAS Gauge Blocks](https://github.com/Breen-Machine-Automation-Services-LLC/gauge-blocks-cad) | MIT |
 | `example.f3d`, `example_hidden_body.f3d` | [Rocketry files](https://github.com/rlhatcher/rocketry-files) | MIT |
 | `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
+| `example.par` | [HeliostatV2](https://github.com/JustMakeAnything/HeliostatV2) | MIT |
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
 | `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |
 | `example.sldprt` | [solidworks-converters](https://github.com/blussyya/solidworks-converters) | Apache-2.0 |
