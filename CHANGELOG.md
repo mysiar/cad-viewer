@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2027-01-01
+
+### Added
+
+- VRML (`.wrl`, compressed `.wrz`) loading for version 1.0 and 2.0 (VRML97): meshes, lines, basic shapes, extrusions, elevation grids, prototypes, and linked files, with unit conversion for KiCad StepUp models and models in metres
+- File dialog filter, About dialog entry, and Linux file type for the format
+- VRML sample model with tests
+
 ## [1.4.0] - 2027-01-01
 
 ### Added

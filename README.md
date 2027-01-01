@@ -2,11 +2,11 @@
 
 Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `glow`).
 
-![doc/img1.png](doc/img1.png)
+![doc/img2.png](doc/img2.png)
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -127,6 +127,7 @@ cargo run --release -- tests/fixtures/example.sldprt
 cargo run --release -- tests/fixtures/example.step
 cargo run --release -- tests/fixtures/example.usdc
 cargo run --release -- tests/fixtures/example.usdz
+cargo run --release -- tests/fixtures/example.wrl
 cargo run --release -- tests/fixtures/example.x_t
 ```
 
@@ -228,25 +229,30 @@ xdg-mime default cad-viewer.desktop model/step
   Meshes and basic shapes are shown with their transforms at the first animation frame; references inside
   of the file or package are followed. Text layers (`.usda`), variants, point instancers, subdivision, and
   materials are not supported. The scene unit and up axis are respected.
+- **VRML** — scenes of version 1.0 and 2.0 (VRML97), also compressed (`.wrl`/`.wrz`). Meshes, lines, basic
+  shapes, extrusions, elevation grids, prototypes, and linked files next to the model are shown; materials,
+  textures, texts, and points are not supported. The files do not contain their unit: models exported with
+  KiCad StepUp are converted from tenths of an inch, models below 0.1 units are taken as metres, and all others
+  as millimetres. The axes are kept as they are in the file.
 - **X_T** — Parasolid transmit files in text (`.x_t`) or neutral binary (`.x_b`) form. Blend surfaces are
   approximated, and models are converted to millimetres.
 
 ## Controls
 
-| Input | Action |
-| --- | --- |
-| Left drag | Orbit camera |
-| Right / middle drag | Pan camera |
-| Scroll / pinch | Zoom |
-| Double-click | Reset view |
-| `Home` | Reset view and orientation |
-| `W` | Toggle wireframe |
-| `S` | Toggle shading |
-| `G` | Toggle ground grid |
-| `F` | Turn the model upside down |
-| `Ctrl/Cmd+O` | Open file dialog |
-| `Ctrl/Cmd+R` | Reload current file |
-| Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |
+| Input               | Action                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left drag           | Orbit camera                                                                                                                                                                                                                                                                                                                                           |
+| Right / middle drag | Pan camera                                                                                                                                                                                                                                                                                                                                             |
+| Scroll / pinch      | Zoom                                                                                                                                                                                                                                                                                                                                                   |
+| Double-click        | Reset view                                                                                                                                                                                                                                                                                                                                             |
+| `Home`              | Reset view and orientation                                                                                                                                                                                                                                                                                                                             |
+| `W`                 | Toggle wireframe                                                                                                                                                                                                                                                                                                                                       |
+| `S`                 | Toggle shading                                                                                                                                                                                                                                                                                                                                         |
+| `G`                 | Toggle ground grid                                                                                                                                                                                                                                                                                                                                     |
+| `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
+| `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
+| `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -297,7 +303,8 @@ xdg-mime default cad-viewer.desktop model/step
         ├── threeds.rs          # Autodesk 3DS binary parser
         ├── threemf.rs          # 3MF package parser
         ├── trim.rs             # trimmed surface triangulation
-        └── usd.rs              # USD crate and USDZ package parser
+        ├── usd.rs              # USD crate and USDZ package parser
+        └── vrml/               # VRML parser
 ```
 
 The app shows all bundled license texts in its "Third-Party Library Licenses" window

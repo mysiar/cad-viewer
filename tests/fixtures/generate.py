@@ -375,6 +375,58 @@ def fbx():
     (OUT / "example.fbx").write_bytes(data + b"\0" * 13)
 
 
+def vrml():
+    """An electronic component with eight pins: a body with a notch, and one pin that is used for all."""
+
+    def text(rows):
+        return ", ".join(" ".join(f"{value:g}" for value in row) for row in rows)
+
+    # The outline is concave at the notch. Its second axis points down in the model.
+    notch = [(-4.6 + 0.8 * math.sin(a), -0.8 * math.cos(a)) for a in (math.pi * i / 12 for i in range(13))]
+    outline = [(-4.6, 3.2), (4.6, 3.2), (4.6, -3.2), (-4.6, -3.2)] + notch
+    outline.append(outline[0])
+    points, faces = prism([(3, 1.8), (3.7, 1.8), (3.7, -3), (4, -3), (4, 2.1), (3, 2.1)], 0.5)
+    points = [(x - 0.25, y, z) for y, z, x in points]
+    pins = "".join(
+        f"""    Transform {{
+      translation {x:g} 0 0
+      children {"DEF Pin " + PIN if i == 0 else "USE Pin"}
+    }}
+"""
+        for i, x in enumerate((-3.81, -1.27, 1.27, 3.81))
+    ).replace("POINTS", text(points)).replace("FACES", text([(*face, -1) for face in faces]))
+    (OUT / "example.wrl").write_text(f"""#VRML V2.0 utf8
+# Integrated circuit in millimetres, for tests of CAD Viewer
+
+Shape {{
+  appearance Appearance {{ material Material {{ diffuseColor 0.15 0.15 0.15 }} }}
+  geometry Extrusion {{
+    crossSection [ {text(outline)} ]
+    spine [ 0 0 0.5, 0 0 3.8 ]
+    convex FALSE
+  }}
+}}
+DEF Row Group {{
+  children [
+{pins}  ]
+}}
+Transform {{
+  rotation 0 0 1 {math.pi:.12g}
+  children USE Row
+}}
+""")
+
+
+PIN = """Shape {
+        appearance Appearance { material Material { diffuseColor 0.8 0.8 0.8 } }
+        geometry IndexedFaceSet {
+          convex FALSE
+          coord Coordinate { point [ POINTS ] }
+          coordIndex [ FACES ]
+        }
+      }"""
+
+
 def solids():
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
@@ -513,6 +565,7 @@ if __name__ == "__main__":
     gltf()
     studio_3ds()
     fbx()
+    vrml()
     solids()
     dxf()
     usd()

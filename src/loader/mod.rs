@@ -28,6 +28,7 @@ mod threeds;
 mod threemf;
 mod trim;
 mod usd;
+mod vrml;
 
 use crate::mesh::{RawMesh, RenderMesh};
 use std::path::Path;
@@ -53,6 +54,7 @@ pub enum ModelFormat {
     Step,
     Usd,
     Usdz,
+    Vrml,
     ThreeDs,
     Amf,
     Brep,
@@ -86,6 +88,7 @@ impl ModelFormat {
             Self::Step => "STEP",
             Self::Usd => "USD",
             Self::Usdz => "USDZ",
+            Self::Vrml => "VRML",
             Self::ThreeDs => "3DS",
             Self::Amf => "AMF",
             Self::Brep => "BREP",
@@ -140,6 +143,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".3dm") {
         let (raw, objects, warning) = rhino::parse(bytes)?;
         (raw, ModelFormat::Rhino, objects, warning)
+    } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
+        let (raw, warning) = vrml::parse(bytes, base_dir)?;
+        (raw, ModelFormat::Vrml, 1, warning)
     } else {
         let (raw, format, object_count) = parse_model(&lower, bytes, base_dir)?;
         (raw, format, object_count, None)
@@ -211,7 +217,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, or X_T file."
                 .to_owned(),
         );
     })
@@ -460,6 +466,7 @@ mod tests {
             ("step", ["a.step", "a.STP"], ModelFormat::Step),
             ("usdc", ["a.usdc", "a.USD"], ModelFormat::Usd),
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),
+            ("wrl", ["a.wrl", "a.WRZ"], ModelFormat::Vrml),
             ("x_t", ["a.x_t", "a.X_T"], ModelFormat::Parasolid),
         ] {
             let bytes = std::fs::read(format!("tests/fixtures/example.{example}")).unwrap();
