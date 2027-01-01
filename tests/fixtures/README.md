@@ -34,6 +34,11 @@ too: a hexagonal bushing with a hole of exactly half the diameter of the face ar
 The same applies to `example_faces.brep`, made with FreeCAD: a sphere, a prism with a curved
 outline, and a flat slot with a hole that touches its round end.
 
+The `.3dm` files are also original work for this project, made with the
+[rhino3dm](https://github.com/mcneel/rhino3dm) library: `example.3dm` is a goblet, `example_v3.3dm` is
+the same in the format of Rhino 3, and `example_blocks.3dm` has nested and mirrored blocks, an
+extrusion, and hidden objects and layers.
+
 ## From other projects
 
 These files are unchanged apart from their names, except for `example.stp`, which was exported from

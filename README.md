@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -106,6 +106,7 @@ cargo run --release -- tests/fixtures/example.3mf
 cargo run --release -- tests/fixtures/example.obj
 cargo run --release -- tests/fixtures/example.off
 cargo run --release -- tests/fixtures/example.3ds
+cargo run --release -- tests/fixtures/example.3dm
 cargo run --release -- tests/fixtures/example.amf
 cargo run --release -- tests/fixtures/example.brep
 cargo run --release -- tests/fixtures/example.dae
@@ -167,6 +168,10 @@ xdg-mime default cad-viewer.desktop model/step
   header variants. Colours, normals, and texture coordinates are ignored; `nOFF` is not supported.
 - **3DS** — Autodesk 3D Studio binary files. Vertex lists and triangular face lists are
   supported. Units are assumed to be millimetres.
+- **3DM** — Rhino models saved by version 2 or newer. Solids, surfaces, extrusions, SubD objects, meshes,
+  and curves are shown and converted to millimetres, and blocks are shown at their positions; hidden
+  objects and layers are skipped. Files of Rhino 1, blocks linked from other files, points, texts,
+  hatches, and materials are not supported. Partly sharp SubD edges are shown smooth.
 - **AMF** — Additive Manufacturing Format XML files. Vertices, triangles, and units are supported.
 - **BREP** — OpenCASCADE shapes in text form (`.brep`/`.brp`), as written by FreeCAD and other programs.
   Units are assumed to be millimetres. Binary BREP files are not supported.
@@ -241,7 +246,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F` | Turn the model upside down |
 | `Ctrl/Cmd+O` | Open file dialog |
 | `Ctrl/Cmd+R` | Reload current file |
-| Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |
+| Drag & drop | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -280,7 +285,9 @@ xdg-mime default cad-viewer.desktop model/step
         ├── off.rs              # Geomview OFF polygon mesh parser
         ├── ole.rs              # OLE2 compound document reader (IPT, SLDPRT)
         ├── parasolid.rs        # Parasolid XT parser (X_T, SLDPRT)
+        ├── patch.rs           # meshing of faces with edges in surface parameters (BREP, FCStd, 3DM)
         ├── ply.rs              # Stanford PLY mesh parser
+        ├── rhino/              # Rhino 3DM parser
         ├── sat.rs              # ACIS SAT/SAB file loader
         ├── scad/               # OpenSCAD parser, interpreter, and solid modeling
         ├── skp.rs              # SketchUp model parser

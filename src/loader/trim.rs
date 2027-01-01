@@ -185,6 +185,20 @@ fn bridge_holes(
     // Processing the leftmost hole last keeps already merged holes reachable.
     holes.sort_by(|a, b| uv(a[rightmost(a)]).x.total_cmp(&uv(b[rightmost(b)]).x));
     while let Some(hole) = holes.pop() {
+        // Bridges along an edge fold the polygon. Rounding can hide that from
+        // the test for crossing edges.
+        let touches = |from: usize, to: usize| {
+            let (p, side) = (uv(from), uv(to) - uv(from));
+            let length = side.length_squared();
+            let ids = ring.iter().chain(holes.iter().flatten()).chain(&hole);
+            ids.copied().any(|id| {
+                let offset = uv(id) - p;
+                let along = offset.dot(side);
+                side.perp_dot(offset).abs() <= length * 1.0e-9
+                    && along > length * 1.0e-9
+                    && along < length * (1.0 - 1.0e-9)
+            })
+        };
         let blocked = |from: usize, to: usize| {
             let (p, q) = (uv(from), uv(to));
             let ring_edges = (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()]));
@@ -212,9 +226,7 @@ fn bridge_holes(
         };
 
         let first = rightmost(&hole);
-        let mut bridge = None;
-        for offset in 0..hole.len() {
-            let start = (first + offset) % hole.len();
+        let find_bridge = |start: usize, strict: bool| {
             let target = uv(hole[start]);
             // The nearest corners first. Usually only a few of them are needed,
             // so sorting them all would be slow. Distances are never negative,
@@ -223,16 +235,18 @@ fn bridge_holes(
             let mut order: BinaryHeap<_> = (0..ring.len())
                 .map(|position| Reverse((distance(ring[position]), position)))
                 .collect();
-            bridge = std::iter::from_fn(|| order.pop())
+            std::iter::from_fn(|| order.pop())
                 .map(|Reverse((_, position))| position)
                 .find(|&position| {
-                    in_cone(position, target) && !blocked(hole[start], ring[position])
+                    in_cone(position, target)
+                        && !(strict && touches(hole[start], ring[position]))
+                        && !blocked(hole[start], ring[position])
                 })
-                .map(|position| (position, start));
-            if bridge.is_some() {
-                break;
-            }
-        }
+                .map(|position| (position, start))
+        };
+        let bridge = [true, false].into_iter().find_map(|strict| {
+            (0..hole.len()).find_map(|offset| find_bridge((first + offset) % hole.len(), strict))
+        });
         let Some((position, start)) = bridge else {
             continue;
         };
@@ -594,5 +608,36 @@ mod tests {
             .collect();
         let triangles = triangulate(&outer, &[], DVec2::ONE, Some(&eval));
         assert!(triangles.len() > 3);
+    }
+
+    #[test]
+    fn does_not_connect_a_hole_along_its_own_edge() {
+        // A corner of the outline is in line with an edge of the slot.
+        let point = |(u, v): (f64, f64)| LoopPoint {
+            uv: DVec2::new(u, v),
+            pos: DVec3::new(u, v, 0.0),
+        };
+        for noise in [0.0, 1.0e-15, -1.0e-15] {
+            let outer = [
+                (0.0, 0.0),
+                (1.25, 0.0),
+                (1.25, 6.5),
+                (0.0, 6.5),
+                (0.0, 4.5),
+                (0.25, 4.5),
+                (0.25, 3.5),
+                (0.0, 3.5),
+                (0.0, 2.0),
+                (0.0, 1.0 + noise),
+            ]
+            .map(point);
+            let hole = [(0.875, 1.0), (0.375, 1.0), (0.375, 5.5), (0.875, 5.5)];
+            let triangles = triangulate(&outer, &[hole.map(point).to_vec()], DVec2::ONE, None);
+            let area: f64 = triangles
+                .iter()
+                .map(|[a, b, c]| (*b - *a).cross(*c - *a).length() * 0.5)
+                .sum();
+            assert!((area - 5.625).abs() < 1.0e-9, "{area} with {noise}");
+        }
     }
 }

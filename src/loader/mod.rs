@@ -15,7 +15,9 @@ mod obj;
 mod off;
 mod ole;
 mod parasolid;
+mod patch;
 mod ply;
+mod rhino;
 mod sat;
 mod scad;
 mod skp;
@@ -43,6 +45,7 @@ pub enum ModelFormat {
     Off,
     Parasolid,
     Ply,
+    Rhino,
     Sat,
     Scad,
     Skp,
@@ -75,6 +78,7 @@ impl ModelFormat {
             Self::Off => "OFF",
             Self::Parasolid => "Parasolid",
             Self::Ply => "PLY",
+            Self::Rhino => "Rhino 3DM",
             Self::Sat => "SAT",
             Self::Scad => "OpenSCAD",
             Self::Skp => "SKP",
@@ -133,6 +137,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".f3d") {
         let (raw, warning) = f3d::parse(bytes)?;
         (raw, ModelFormat::F3d, 1, warning)
+    } else if lower.ends_with(".3dm") {
+        let (raw, objects, warning) = rhino::parse(bytes)?;
+        (raw, ModelFormat::Rhino, objects, warning)
     } else {
         let (raw, format, object_count) = parse_model(&lower, bytes, base_dir)?;
         (raw, format, object_count, None)
@@ -204,7 +211,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
                 .to_owned(),
         );
     })
@@ -442,6 +449,7 @@ mod tests {
     #[test]
     fn dispatches_example_files_by_extension() {
         for (example, names, format) in [
+            ("3dm", ["a.3dm", "a.3DM"], ModelFormat::Rhino),
             ("brep", ["a.brep", "a.BRP"], ModelFormat::Brep),
             ("f3d", ["a.f3d", "a.F3D"], ModelFormat::F3d),
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
