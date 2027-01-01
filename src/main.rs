@@ -10,7 +10,9 @@ use loader::{load_file, LoadedModel, ModelFormat};
 use render::{Camera, FrameParams, GlRenderer};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 include!(concat!(env!("OUT_DIR"), "/license_catalog.rs"));
 
@@ -20,6 +22,8 @@ const DEFAULT_REMEMBER_LAST_FOLDER: bool = true;
 const MIN_RECENT_FILES_MENU_WIDTH: f32 = 220.0;
 const MAX_RECENT_FILES_MENU_WIDTH: f32 = 520.0;
 const MAX_RECENT_FILE_LABEL_CHARS: usize = 120;
+/// Nested models need more than the default of a thread.
+const LOADER_STACK_SIZE: usize = 64 * 1024 * 1024;
 const RECENT_FILES_KEY: &str = "recent_files";
 const RECENT_FILES_LIMIT_KEY: &str = "recent_files_limit";
 const REMEMBER_LAST_FOLDER_KEY: &str = "remember_last_folder";
@@ -79,6 +83,7 @@ fn main() -> eframe::Result<()> {
             let renderer = Arc::new(Mutex::new(renderer));
 
             Ok(Box::new(CadViewerApp::new(
+                cc.egui_ctx.clone(),
                 initial_path,
                 recent_files,
                 recent_files_limit,
@@ -106,7 +111,50 @@ struct LoadedDocument {
     loaded: LoadedModel,
 }
 
+/// A file that is being read in the background.
+struct Loading {
+    path: PathBuf,
+    started: Instant,
+    result: Receiver<Result<LoadedModel, String>>,
+}
+
+impl Loading {
+    fn start(path: PathBuf, ctx: &egui::Context) -> Self {
+        let (sender, result) = mpsc::channel();
+        let (ctx, file) = (ctx.clone(), path.clone());
+        let spawned = std::thread::Builder::new()
+            .name("loader".to_owned())
+            .stack_size(LOADER_STACK_SIZE)
+            .spawn(move || {
+                // Another file may have been opened in the meantime.
+                let _ = sender.send(load_file(&file));
+                ctx.request_repaint();
+            });
+        if let Err(error) = spawned {
+            eprintln!("The loader could not be started: {error}");
+        }
+        Self {
+            path,
+            started: Instant::now(),
+            result,
+        }
+    }
+
+    /// The result, once the file is read.
+    fn poll(&self) -> Option<Result<LoadedModel, String>> {
+        match self.result.try_recv() {
+            Ok(result) => Some(result),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Disconnected) => {
+                Some(Err("The file could not be processed.".to_owned()))
+            }
+        }
+    }
+}
+
 struct CadViewerApp {
+    ctx: egui::Context,
+    loading: Option<Loading>,
     document: Option<LoadedDocument>,
     status: String,
     recent_files: Vec<PathBuf>,
@@ -130,6 +178,7 @@ struct CadViewerApp {
 impl CadViewerApp {
     #[allow(clippy::too_many_arguments)]
     fn new(
+        ctx: egui::Context,
         initial_path: Option<PathBuf>,
         recent_files: Vec<PathBuf>,
         recent_files_limit: usize,
@@ -144,9 +193,11 @@ impl CadViewerApp {
         let mut camera = Camera::default();
         camera.orthographic = orthographic;
         let mut app = Self {
+            ctx,
+            loading: None,
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -218,16 +269,16 @@ impl CadViewerApp {
                 &[
                     "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "3dm", "3DM", "amf",
                     "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "dae", "DAE", "dwg", "DWG",
-                    "Dwg", "dxf", "DXF", "f3d", "F3D", "fbx", "FBX", "fcstd", "FCStd", "Fcstd",
-                    "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "iam", "IAM", "Iam",
-                    "igs", "IGS", "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt", "off", "OFF",
-                    "Off", "ply", "PLY", "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad",
-                    "SCAD", "Scad", "skp", "SKP", "Skp", "sldasm", "SLDASM", "SldAsm", "Sldasm",
-                    "sldprt", "SLDPRT", "SldPrt", "Sldprt", "par", "PAR", "Par", "psm", "PSM",
-                    "Psm", "step", "STEP", "Step", "stp", "STP", "Stp", "usdc", "USDC", "Usdc",
-                    "usd", "USD", "Usd", "usdz", "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ",
-                    "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b",
-                    "X_B",
+                    "Dwg", "dxf", "DXF", "f3d", "F3D", "f3z", "F3Z", "fbx", "FBX", "fcstd",
+                    "FCStd", "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "iam",
+                    "IAM", "Iam", "igs", "IGS", "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt",
+                    "off", "OFF", "Off", "ply", "PLY", "Ply", "sat", "SAT", "Sat", "sab", "SAB",
+                    "Sab", "scad", "SCAD", "Scad", "skp", "SKP", "Skp", "sldasm", "SLDASM",
+                    "SldAsm", "Sldasm", "sldprt", "SLDPRT", "SldPrt", "Sldprt", "par", "PAR",
+                    "Par", "psm", "PSM", "Psm", "step", "STEP", "Step", "stp", "STP", "Stp",
+                    "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz", "wrl",
+                    "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz",
+                    "X3DZ", "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -241,7 +292,7 @@ impl CadViewerApp {
             .add_filter("DAE", &["dae", "DAE"])
             .add_filter("DWG", &["dwg", "DWG", "Dwg"])
             .add_filter("DXF", &["dxf", "DXF"])
-            .add_filter("F3D", &["f3d", "F3D"])
+            .add_filter("F3D, F3Z", &["f3d", "F3D", "f3z", "F3Z"])
             .add_filter("FBX", &["fbx", "FBX"])
             .add_filter("FCStd", &["fcstd", "FCStd", "Fcstd", "FCSTD"])
             .add_filter("GLB", &["glb", "GLB", "Glb"])
@@ -278,7 +329,19 @@ impl CadViewerApp {
 
     fn open_path(&mut self, path: &Path) {
         let absolute = absolute_path(path);
-        match load_file(&absolute) {
+        self.status = format!("Loading {}…", file_name(path));
+        self.loading = Some(Loading::start(absolute, &self.ctx));
+    }
+
+    /// Shows the file that was being read, if it is ready.
+    fn finish_loading(&mut self) {
+        let Some(result) = self.loading.as_ref().and_then(Loading::poll) else {
+            return;
+        };
+        let Some(Loading { path: absolute, .. }) = self.loading.take() else {
+            return;
+        };
+        match result {
             Ok(loaded) => {
                 let reloaded = self
                     .document
@@ -287,10 +350,7 @@ impl CadViewerApp {
                 self.flipped &= reloaded;
                 let mesh = loaded.mesh.clone();
                 let size = mesh.bounds.size();
-                let name = path
-                    .file_name()
-                    .map(|value| value.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
+                let name = file_name(&absolute);
                 let objects = if loaded.format == ModelFormat::ThreeMf && loaded.object_count > 1 {
                     format!(", {} objects", loaded.object_count)
                 } else {
@@ -328,7 +388,7 @@ impl CadViewerApp {
                 self.reset_view();
             }
             Err(error) => {
-                self.status = format!("Failed to open {}: {error}", path.display());
+                self.status = format!("Failed to open {}: {error}", absolute.display());
             }
         }
     }
@@ -414,6 +474,7 @@ impl CadViewerApp {
 impl eframe::App for CadViewerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.finish_loading();
         let mut open = false;
         let mut reload = false;
         let mut reset_view = false;
@@ -638,14 +699,22 @@ impl eframe::App for CadViewerApp {
         });
 
         egui::Panel::bottom("status").show(ui, |ui| {
-            ui.label(&self.status);
+            ui.horizontal(|ui| {
+                if self.loading.is_some() {
+                    ui.spinner();
+                }
+                ui.label(&self.status);
+            });
         });
 
         egui::CentralPanel::default().show(ui, |ui| {
             let Some(document) = &self.document else {
+                if self.loading.is_some() {
+                    return;
+                }
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -744,6 +813,31 @@ impl eframe::App for CadViewerApp {
             }
         });
 
+        if let Some(loading) = &self.loading {
+            egui::Area::new(egui::Id::unique("loading"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .interactable(false)
+                .show(&ctx, |ui| {
+                    // The area would otherwise wrap the file name.
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    let max_width = (ctx.content_rect().width() - 160.0).max(120.0);
+                    let name = file_name(&loading.path);
+                    let label = truncate_to_width(ui, &format!("Loading {name}"), max_width);
+                    let frame = egui::Frame::popup(ui.style()).inner_margin(16.0);
+                    frame.show(ui, |ui| {
+                        ui.set_min_width(260.0);
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Spinner::new().size(28.0));
+                            ui.vertical(|ui| {
+                                ui.strong(label);
+                                ui.label(format!("{} s", loading.started.elapsed().as_secs()));
+                            });
+                        });
+                    });
+                });
+        }
+
         if self.show_about {
             let mut ok_clicked = false;
             egui::Window::new("About")
@@ -768,7 +862,7 @@ impl eframe::App for CadViewerApp {
                         ui.label("DAE - Khronos Group");
                         ui.label("DWG - Autodesk AutoCAD");
                         ui.label("DXF - Autodesk");
-                        ui.label("F3D - Autodesk Fusion 360");
+                        ui.label("F3D, F3Z - Autodesk Fusion 360");
                         ui.label("FBX - Kaydara (Autodesk)");
                         ui.label("FCStd - FreeCAD");
                         ui.label("GLB - Khronos Group");
@@ -871,6 +965,13 @@ impl eframe::App for CadViewerApp {
             renderer.destroy(gl);
         }
     }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 fn absolute_path(path: &Path) -> PathBuf {
@@ -1036,4 +1137,38 @@ fn decode_os_string(value: &str) -> Option<OsString> {
     String::from_utf8(decode_hex(value)?)
         .ok()
         .map(OsString::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_files_in_the_background() {
+        let load = |path: &str| {
+            let loading = Loading::start(PathBuf::from(path), &egui::Context::default());
+            loop {
+                if let Some(result) = loading.poll() {
+                    return result;
+                }
+                std::thread::yield_now();
+            }
+        };
+        let loaded = load("tests/fixtures/example.f3z").unwrap();
+        assert_eq!(loaded.format, ModelFormat::F3z);
+        assert!(load("tests/fixtures/missing.f3z").is_err());
+    }
+
+    #[test]
+    fn reports_a_loader_that_stopped() {
+        let (sender, result) = mpsc::channel();
+        let loading = Loading {
+            path: PathBuf::new(),
+            started: Instant::now(),
+            result,
+        };
+        assert!(loading.poll().is_none());
+        drop(sender);
+        assert!(loading.poll().unwrap().is_err());
+    }
 }

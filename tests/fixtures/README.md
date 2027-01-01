@@ -45,7 +45,8 @@ extrusion, and hidden objects and layers.
 
 These files are unchanged apart from their names, except for `example.stp`, which was exported from
 the original FreeCAD document, `example.brep`, which was turned upside down and converted from STEP,
-and `example.f3d`, whose material library was removed. They are not covered by the license of this
+`example.f3d`, whose material library was removed, and `example.f3z`, which only has the data that the
+viewer uses. They are not covered by the license of this
 project. Each `LICENSE.<extension>.txt` has the license text, original name, and commit.
 
 | File | Source | License |
@@ -54,6 +55,7 @@ project. Each `LICENSE.<extension>.txt` has the license text, original name, and
 | `example.dwg` | [Macroboard](https://github.com/KopyTKG/Macroboard) | CC0-1.0 |
 | `example_r2000.dwg`, `example_r2004.dwg`, `example_r2007.dwg`, `example_r2018.dwg` | [BMAS Gauge Blocks](https://github.com/Breen-Machine-Automation-Services-LLC/gauge-blocks-cad) | MIT |
 | `example.f3d`, `example_hidden_body.f3d` | [Rocketry files](https://github.com/rlhatcher/rocketry-files) | MIT |
+| `example.f3z` | [Bio-inspired ornithopter](https://github.com/Degas01/bio-inspired_ornithopter) | MIT |
 | `example.iam` and the parts in `example_iam` | [opcua_fusion_test_servers_and_hardware](https://github.com/roshbeng/opcua_fusion_test_servers_and_hardware) | MIT |
 | `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
 | `example.par` | [HeliostatV2](https://github.com/JustMakeAnything/HeliostatV2) | MIT |
