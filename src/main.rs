@@ -146,7 +146,7 @@ impl CadViewerApp {
         let mut app = Self {
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -224,8 +224,8 @@ impl CadViewerApp {
                     "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp",
                     "SKP", "Skp", "sldprt", "SLDPRT", "SldPrt", "Sldprt", "step", "STEP", "Step",
                     "stp", "STP", "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz",
-                    "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x_t", "X_T", "x_b",
-                    "X_B",
+                    "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv",
+                    "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -256,6 +256,7 @@ impl CadViewerApp {
             .add_filter("USDC", &["usdc", "USDC", "Usdc", "usd", "USD", "Usd"])
             .add_filter("USDZ", &["usdz", "USDZ", "Usdz"])
             .add_filter("VRML", &["wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz"])
+            .add_filter("X3D", &["x3d", "X3D", "x3dv", "X3DV", "x3dz", "X3DZ"])
             .add_filter("X_T", &["x_t", "X_T", "x_b", "X_B"]);
 
         if self.remember_last_folder {
@@ -639,7 +640,7 @@ impl eframe::App for CadViewerApp {
             let Some(document) = &self.document else {
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -778,6 +779,7 @@ impl eframe::App for CadViewerApp {
                         ui.label("USDC - Pixar");
                         ui.label("USDZ - Pixar and Apple");
                         ui.label("VRML - Web3D Consortium");
+                        ui.label("X3D - Web3D Consortium");
                         ui.label("X_T - Siemens Parasolid");
                         ui.add_space(8.0);
                         ui.label("App is written by OpenCode and Claude, driven by Piotr");

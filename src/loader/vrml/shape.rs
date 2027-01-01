@@ -61,6 +61,120 @@ pub fn lines(points: &[DVec3], indices: &[f64]) -> (Vec<[DVec3; 2]>, bool) {
     (lines, complete)
 }
 
+/// Numbers the points in order, and separates them after the given counts.
+pub fn counted(counts: &[f64], total: usize) -> Vec<f64> {
+    let mut indices = Vec::new();
+    let mut start = 0;
+    for count in counts {
+        // Invalid counts must not lead to endless lists.
+        let end = (start + count.max(0.0) as usize).min(total + 1);
+        indices.extend((start..end).map(|index| index as f64));
+        indices.push(-1.0);
+        start = end;
+    }
+    indices
+}
+
+/// The faces of sets of triangles or quads in X3D, separated by -1.
+pub fn set_indices(node: &Node, total: usize) -> Vec<f64> {
+    let kind = node.kind.as_str();
+    let indexed = kind.starts_with("Indexed");
+    let all = || (0..total).map(|index| index as f64).collect();
+    if kind.ends_with("TriangleSet") || kind.ends_with("QuadSet") {
+        let corners = if kind.ends_with("QuadSet") { 4 } else { 3 };
+        let indices = if indexed {
+            node.numbers("index").to_vec()
+        } else {
+            all()
+        };
+        let faces = indices.chunks_exact(corners);
+        return faces.flat_map(|face| [face, &[-1.0]].concat()).collect();
+    }
+    let fan = kind.ends_with("FanSet");
+    let indices = if indexed {
+        node.numbers("index").to_vec()
+    } else {
+        counted(
+            node.numbers(if fan { "fanCount" } else { "stripCount" }),
+            total,
+        )
+    };
+    let mut faces = Vec::new();
+    for run in runs(&indices) {
+        for (position, corner) in run.windows(3).enumerate() {
+            let [a, b, c] = [corner[0], corner[1], corner[2]];
+            faces.extend(match (fan, position % 2) {
+                (true, _) => [run[0], b, c, -1.0],
+                (false, 0) => [a, b, c, -1.0],
+                (false, _) => [b, a, c, -1.0],
+            });
+        }
+    }
+    faces
+}
+
+fn flat_points(numbers: &[f64]) -> Vec<DVec3> {
+    let (points, _) = numbers.as_chunks::<2>();
+    points
+        .iter()
+        .map(|[x, y]| DVec3::new(*x, *y, 0.0))
+        .collect()
+}
+
+/// Points of an arc in the xy plane.
+fn arc(radius: f64, start: f64, end: f64) -> Vec<DVec3> {
+    (0..=SEGMENTS)
+        .map(|step| {
+            // The last point of a circle is exactly the first one.
+            let full = end - start >= TAU && step == SEGMENTS;
+            let position = if full { 0 } else { step };
+            let angle = start + (end - start) * position as f64 / SEGMENTS as f64;
+            DVec3::new(radius * angle.cos(), radius * angle.sin(), 0.0)
+        })
+        .collect()
+}
+
+pub fn flat_lines(node: &Node, radians: f64) -> Vec<[DVec3; 2]> {
+    let points = match node.kind.as_str() {
+        "Polyline2D" => flat_points(node.numbers("lineSegments")),
+        "Circle2D" => arc(node.number("radius", 1.0), 0.0, TAU),
+        _ => {
+            let start = node.number("startAngle", 0.0) * radians;
+            let quarter = PI * 0.5 / radians;
+            let end = node.number("endAngle", quarter) * radians;
+            let sweep = (end - start).rem_euclid(TAU);
+            let sweep = if sweep == 0.0 { TAU } else { sweep };
+            arc(node.number("radius", 1.0), start, start + sweep)
+        }
+    };
+    points.windows(2).map(|pair| [pair[0], pair[1]]).collect()
+}
+
+pub fn flat_shape(node: &Node) -> Vec<Triangle> {
+    match node.kind.as_str() {
+        "Rectangle2D" => {
+            let [x, y] = node.vector("size", [2.0; 2]).map(|size| size * 0.5);
+            triangulate(flat_points(&[-x, -y, x, -y, x, y, -x, y]))
+        }
+        "Disk2D" => {
+            let inner = arc(node.number("innerRadius", 0.0), 0.0, TAU);
+            let outer = arc(node.number("outerRadius", 1.0), 0.0, TAU);
+            (0..SEGMENTS)
+                .flat_map(|step| {
+                    let (a, b) = (inner[step], outer[step]);
+                    let (c, d) = (outer[step + 1], inner[step + 1]);
+                    [[a, b, c], [a, c, d]]
+                })
+                .collect()
+        }
+        _ => {
+            let points = flat_points(node.numbers("vertices"));
+            let (triangles, _) = points.as_chunks::<3>();
+            triangles.to_vec()
+        }
+    }
+}
+
 /// Files do not always tell if a polygon is convex, so this is checked.
 fn triangulate(mut polygon: Vec<DVec3>) -> Vec<Triangle> {
     polygon.dedup();
@@ -193,7 +307,7 @@ pub fn elevation_grid(node: &Node) -> Vec<Triangle> {
 }
 
 /// Moves a flat outline along a line.
-pub fn extrusion(node: &Node) -> Vec<Triangle> {
+pub fn extrusion(node: &Node, radians: f64) -> Vec<Triangle> {
     const SQUARE: [f64; 10] = [1.0, 1.0, 1.0, -1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0];
     let or = |field: &str, default: &[f64]| {
         let numbers = node.numbers(field);
@@ -218,7 +332,8 @@ pub fn extrusion(node: &Node) -> Vec<Triangle> {
         .enumerate()
         .map(|(index, [x, y, z])| {
             let scale = scales.get(index).unwrap_or(last_scale);
-            let turn = rotation(*turns.get(index).unwrap_or(last_turn));
+            let [x1, y1, z1, angle] = *turns.get(index).unwrap_or(last_turn);
+            let turn = rotation([x1, y1, z1, angle * radians]);
             section
                 .iter()
                 .map(|point| {

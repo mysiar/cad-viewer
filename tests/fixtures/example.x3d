@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Table in centimetres, for tests of CAD Viewer -->
+<X3D profile="Interchange" version="3.3">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <unit category="length" name="centimetre" conversionFactor="0.01"/>
+  </head>
+  <Scene>
+    <ProtoDeclare name="Leg">
+      <ProtoInterface>
+        <field name="height" type="SFFloat" accessType="initializeOnly" value="71"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Shape>
+          <Cylinder radius="3">
+            <IS><connect nodeField="height" protoField="height"/></IS>
+          </Cylinder>
+        </Shape>
+      </ProtoBody>
+    </ProtoDeclare>
+    <!-- The y axis points up in X3D -->
+    <Transform rotation="1 0 0 -1.57079632679">
+    <CADAssembly name="Table">
+      <CADPart name="Top">
+        <CADFace>
+          <Shape containerField="shape">
+            <IndexedTriangleSet index="7 6 5, 7 5 4, 7 4 3, 7 3 2, 7 2 1, 7 1 0, 8 9 10, 8 10 11, 8 11 12, 8 12 13, 8 13 14, 8 14 15, 0 1 9, 0 9 8, 1 2 10, 1 10 9, 2 3 11, 2 11 10, 3 4 12, 3 12 11, 4 5 13, 4 13 12, 5 6 14, 5 14 13, 6 7 15, 6 15 14, 7 0 8, 7 8 15">
+              <Coordinate point="-60 -30 71, -55 -35 71, 55 -35 71, 60 -30 71, 60 30 71, 55 35 71, -55 35 71, -60 30 71, -60 -30 75, -55 -35 75, 55 -35 75, 60 -30 75, 60 30 75, 55 35 75, -55 35 75, -60 30 75"/>
+            </IndexedTriangleSet>
+          </Shape>
+        </CADFace>
+      </CADPart>
+      <CADPart name="Leg" translation="-50 -25 35.5" rotation="1 0 0 1.57079632679">
+        <CADFace><ProtoInstance name="Leg" containerField="shape"/></CADFace>
+      </CADPart>
+      <CADPart name="Leg" translation="-50 25 35.5" rotation="1 0 0 1.57079632679">
+        <CADFace><ProtoInstance name="Leg" containerField="shape"/></CADFace>
+      </CADPart>
+      <CADPart name="Leg" translation="50 -25 35.5" rotation="1 0 0 1.57079632679">
+        <CADFace><ProtoInstance name="Leg" containerField="shape"/></CADFace>
+      </CADPart>
+      <CADPart name="Leg" translation="50 25 35.5" rotation="1 0 0 1.57079632679">
+        <CADFace><ProtoInstance name="Leg" containerField="shape"/></CADFace>
+      </CADPart>
+    </CADAssembly>
+    </Transform>
+  </Scene>
+</X3D>

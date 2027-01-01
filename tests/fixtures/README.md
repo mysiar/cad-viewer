@@ -27,6 +27,7 @@ different shape:
 | `example.usdc` | Gear |
 | `example.usdz` | Snowman |
 | `example.wrl` | Integrated circuit |
+| `example.x3d` | Table |
 
 `example.scad` is written by hand, also for this project: a rook (chess piece).
 
