@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Siemens JT models (`.jt`), Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -30,7 +30,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.jt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -122,6 +122,7 @@ cargo run --release -- tests/fixtures/example.glb
 cargo run --release -- tests/fixtures/example.igs
 cargo run --release -- tests/fixtures/example.iam
 cargo run --release -- tests/fixtures/example.ipt
+cargo run --release -- tests/fixtures/example.jt
 cargo run --release -- tests/fixtures/example.ply
 cargo run --release -- tests/fixtures/example.sat
 cargo run --release -- tests/fixtures/example.scad
@@ -219,6 +220,10 @@ xdg-mime default cad-viewer.desktop model/step
 - **IPT** — Autodesk Inventor parts. The boundary representation of the finished part is tessellated
   and converted to millimetres. Procedural surfaces without a stored B-spline approximation are
   spanned from their edges. Sketches and appearances are not supported.
+- **JT** — Siemens JT models of version 8 to 10. The triangles of the finest level of detail are shown at the
+  position of each part, in the unit of the file. Assemblies can refer to part files, which are also found in
+  the folders below the assembly. Exact surfaces, lines, points, colours, and annotations are not shown, so
+  files without triangles can't be opened.
 - **PLY** — Stanford polygon meshes in ASCII or binary form (both byte orders). Faces, triangle strips,
   and edges are supported; colours and normals are ignored, and point clouds are not displayed. Units
   are assumed to be millimetres.
@@ -274,7 +279,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.jt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -306,11 +311,12 @@ xdg-mime default cad-viewer.desktop model/step
         ├── f3d.rs              # Autodesk Fusion 360 design and archive parser
         ├── fbx.rs              # binary FBX parser
         ├── fcstd.rs            # FreeCAD FCStd document and OpenCASCADE BREP parser
-        ├── files.rs            # search for the part files of assemblies (IAM, SLDASM)
+        ├── files.rs            # search for the part files of assemblies (IAM, JT, SLDASM)
         ├── gltf.rs             # glTF (GLTF) and binary glTF (GLB) parser
         ├── iam/                # Autodesk Inventor assembly reader
         ├── igs.rs              # IGES trimmed surface and curve parser
         ├── ipt.rs             # Autodesk Inventor part parser
+        ├── jt/                 # Siemens JT reader
         ├── json.rs            # JSON parser (F3Z, GLTF)
         ├── obj.rs              # Wavefront OBJ polygon mesh parser
         ├── off.rs              # Geomview OFF polygon mesh parser
