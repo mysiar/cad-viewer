@@ -27,6 +27,13 @@
     </magic>
     <glob pattern="*.3ds"/>
   </mime-type>
+  <mime-type type="model/vnd.3dm">
+    <comment>Rhino 3D model</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="3D Geometry File Format "/>
+    </magic>
+    <glob pattern="*.3dm"/>
+  </mime-type>
   <mime-type type="application/x-amf">
     <comment>AMF 3D model</comment>
     <sub-class-of type="application/xml"/>

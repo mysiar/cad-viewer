@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2027-01-01
+
+### Added
+
+- Rhino (`.3dm`) loading for files of Rhino 2 and newer: solids, surfaces, extrusions, SubD objects, meshes, curves, and blocks, with unit conversion, and hidden objects and layers left out, with a warning in the status bar if something could not be read
+- File dialog filter, About dialog entry, and Linux file type for the format
+- 3DM sample models with tests
+
+### Changed
+
+- "All files" is now right below "CAD models" in the file dialog
+
+### Fixed
+
+- Wrongly filled flat faces where a corner of the outline is in line with an edge of a hole, in all solid formats
+
 ## [1.3.0] - 2027-01-01
 
 ### Added
