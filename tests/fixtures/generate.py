@@ -571,6 +571,57 @@ def dxf():
     drawing.saveas(OUT / "example.dxf")
 
 
+def cgm():
+    """A technical drawing of a bracket in two views, in hundredths of a millimetre."""
+    data = b""
+
+    def command(group, number, kinds="", *values):
+        nonlocal data
+        content = struct.pack(">" + kinds, *values)
+        short = min(len(content), 31)
+        data += struct.pack(">H", group << 12 | number << 5 | short)
+        if short == 31:
+            data += struct.pack(">H", len(content))
+        data += content + b"\0" * (len(content) % 2)
+
+    def name(group, number, text):
+        command(group, number, f"B{len(text)}s", len(text), text)
+
+    def draw(number, *values):
+        values = [round(100 * value) for value in values]
+        command(4, number, f"{len(values)}h", *values)
+
+    name(0, 1, b"Bracket")
+    command(1, 1, "h", 3)  # Version
+    command(1, 11, "hhh", 1, -1, 1)  # Uses the elements of the drawing set
+    name(0, 3, b"Two views")
+    command(2, 1, "hf", 1, 0.01)  # Metric
+    command(2, 6, "4h", 0, 0, 9000, 4000)
+    command(0, 4)
+    # From above: a plate with round ends, two holes, and a slot.
+    command(0, 8)
+    draw(1, 20, 0, 40, 0)
+    draw(15, 40, 20, 0, -1, 0, 1, 20)
+    draw(1, 40, 40, 20, 40)
+    draw(15, 20, 20, 0, 1, 0, -1, 20)
+    command(0, 9)
+    draw(12, 12, 20, 5)
+    draw(12, 48, 20, 5)
+    draw(11, 25, 16, 35, 24)
+    # From the side, with a rib that has a curved edge.
+    draw(7, 70, 0, 76, 0, 76, 40, 70, 40)
+    command(4, 26, "9h", 1, *(100 * v for v in (76, 10, 78, 18, 82, 20, 90, 20)))
+    draw(1, 90, 20, 90, 26, 76, 26)
+    # Hidden edges of the holes, and centre lines.
+    command(5, 2, "h", 2)
+    draw(2, 70, 15, 76, 15, 70, 25, 76, 25)
+    command(5, 2, "h", 4)
+    draw(2, 5, 20, 19, 20, 41, 20, 55, 20, 12, 13, 12, 27, 48, 13, 48, 27)
+    command(0, 5)
+    command(0, 2)
+    (OUT / "example.cgm").write_bytes(data)
+
+
 def usd():
     from pxr import Usd, UsdGeom, UsdUtils
 
@@ -621,4 +672,5 @@ if __name__ == "__main__":
     x3d()
     solids()
     dxf()
+    cgm()
     usd()

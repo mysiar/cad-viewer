@@ -1,6 +1,7 @@
 mod acis;
 mod amf;
 mod brep;
+mod cgm;
 mod dae;
 mod drawing;
 mod dwg;
@@ -69,6 +70,7 @@ pub enum ModelFormat {
     ThreeDs,
     Amf,
     Brep,
+    Cgm,
     Dae,
     Dwg,
     Dxf,
@@ -109,6 +111,7 @@ impl ModelFormat {
             Self::ThreeDs => "3DS",
             Self::Amf => "AMF",
             Self::Brep => "BREP",
+            Self::Cgm => "CGM",
             Self::Dae => "DAE",
             Self::Dwg => "DWG",
             Self::Dxf => "DXF",
@@ -243,6 +246,9 @@ fn parse_model(
         (threeds::parse(bytes)?, ModelFormat::ThreeDs, 1)
     } else if lower.ends_with(".amf") {
         (amf::parse(bytes)?, ModelFormat::Amf, 1)
+    } else if lower.ends_with(".cgm") {
+        let (raw, pictures) = cgm::parse(bytes)?;
+        (raw, ModelFormat::Cgm, pictures)
     } else if lower.ends_with(".dae") {
         (dae::parse(bytes)?, ModelFormat::Dae, 1)
     } else if lower.ends_with(".dwg") {
@@ -253,7 +259,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -501,6 +507,7 @@ mod tests {
         for (example, names, format) in [
             ("3dm", ["a.3dm", "a.3DM"], ModelFormat::Rhino),
             ("brep", ["a.brep", "a.BRP"], ModelFormat::Brep),
+            ("cgm", ["a.cgm", "a.CGM"], ModelFormat::Cgm),
             ("f3d", ["a.f3d", "a.F3D"], ModelFormat::F3d),
             ("f3z", ["a.f3z", "a.F3Z"], ModelFormat::F3z),
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
@@ -521,7 +528,8 @@ mod tests {
                 let loaded = load_bytes(name, &bytes).unwrap();
                 assert_eq!(loaded.format, format);
                 assert_eq!(loaded.object_count, 1);
-                assert!(loaded.mesh.model_triangle_count > 0);
+                let mesh = &loaded.mesh;
+                assert!(mesh.model_triangle_count + mesh.line_index_count > 0);
             }
         }
     }

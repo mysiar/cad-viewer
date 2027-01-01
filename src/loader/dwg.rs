@@ -1517,7 +1517,7 @@ impl BitReader<'_> {
             let weight = if weighted { self.double()? } else { 1.0 };
             poles.push((point * weight).extend(weight));
         }
-        spline_points(&poles, &knots, degree)
+        spline_points(&poles, &knots, degree, None)
             .ok_or_else(|| "A DWG spline has an invalid definition.".to_owned())
     }
 

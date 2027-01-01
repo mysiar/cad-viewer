@@ -2,11 +2,11 @@
 Type=Application
 Name=CAD Viewer
 GenericName=CAD Viewer
-Comment=Simple cross-platform STL, 3MF, OBJ, 3DM, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLTF, GLB, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, and X_T viewer
+Comment=Simple cross-platform STL, 3MF, OBJ, 3DM, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLTF, GLB, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, and X_T viewer
 Exec=cad-viewer %f
 TryExec=cad-viewer
 Icon=applications-graphics
 Terminal=false
 Categories=Graphics;3DGraphics;Engineering;Viewer;
-MimeType=model/stl;model/3mf;model/obj;image/x-3ds;model/vnd.3dm;application/x-amf;model/x-brep;model/vnd.collada+xml;image/vnd.dwg;image/vnd.dxf;application/vnd.autodesk.fusion360;application/vnd.autodesk.fbx;application/x-extension-fcstd;model/gltf+json;model/gltf-binary;model/iges;application/vnd.autodesk.inventor.assembly;application/vnd.autodesk.inventor.part;model/vnd.off;model/ply;model/x-acis-sat;model/x-acis-sab;application/x-openscad;application/vnd.sketchup.skp;application/sldworks;application/x-sldasm;application/x-solidedge-part;application/x-solidedge-sheet-metal;model/step;model/vnd.usdc;model/vnd.usdz+zip;model/vrml;model/x3d+xml;model/x3d-vrml;model/vnd.parasolid.transmit.text;model/vnd.parasolid.transmit.binary;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;application/x-freecad;model/jt;
-Keywords=cad;3d;stl;3mf;obj;3ds;3dm;rhino;amf;brep;brp;dae;dwg;dxf;f3d;f3z;fusion;fbx;fcstd;freecad;glb;gltf;iam;inventor;iges;igs;ipt;jt;off;ply;sat;acis;scad;openscad;skp;sketchup;sldasm;sldprt;solidworks;par;psm;solidedge;step;stp;usd;usdc;usdz;vrml;wrl;x3d;x_t;parasolid;inventor;autocad;mesh;model;viewer;
+MimeType=model/stl;model/3mf;model/obj;image/x-3ds;model/vnd.3dm;application/x-amf;model/x-brep;model/vnd.collada+xml;image/vnd.dwg;image/vnd.dxf;application/vnd.autodesk.fusion360;application/vnd.autodesk.fbx;application/x-extension-fcstd;model/gltf+json;model/gltf-binary;model/iges;application/vnd.autodesk.inventor.assembly;application/vnd.autodesk.inventor.part;model/vnd.off;model/ply;model/x-acis-sat;model/x-acis-sab;application/x-openscad;application/vnd.sketchup.skp;application/sldworks;application/x-sldasm;application/x-solidedge-part;application/x-solidedge-sheet-metal;model/step;model/vnd.usdc;model/vnd.usdz+zip;model/vrml;model/x3d+xml;model/x3d-vrml;model/vnd.parasolid.transmit.text;model/vnd.parasolid.transmit.binary;application/vnd.ms-package.3dmanufacturing-3dmodel+xml;application/x-freecad;model/jt;image/cgm;
+Keywords=cad;3d;stl;3mf;obj;3ds;3dm;rhino;amf;brep;brp;cgm;dae;dwg;dxf;f3d;f3z;fusion;fbx;fcstd;freecad;glb;gltf;iam;inventor;iges;igs;ipt;jt;off;ply;sat;acis;scad;openscad;skp;sketchup;sldasm;sldprt;solidworks;par;psm;solidedge;step;stp;usd;usdc;usdz;vrml;wrl;x3d;x_t;parasolid;inventor;autocad;mesh;model;viewer;

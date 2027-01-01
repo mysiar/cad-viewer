@@ -1,5 +1,5 @@
-//! Curve, coordinate system, and output helpers shared by the DWG and DXF
-//! drawing loaders.
+//! Curve, coordinate system, and output helpers shared by the CGM, DWG
+//! and DXF drawing loaders.
 
 use super::acis::Triangle;
 use super::fcstd::deboor;
@@ -138,15 +138,24 @@ pub fn grid_triangles(
     triangles
 }
 
-/// Samples a B-spline with homogeneous poles. Returns `None` if it is invalid.
-pub fn spline_points(poles: &[DVec4], knots: &[f64], degree: usize) -> Option<Vec<DVec3>> {
+/// Samples a B-spline with homogeneous poles, or the given part of it. Returns
+/// `None` if it is invalid.
+pub fn spline_points(
+    poles: &[DVec4],
+    knots: &[f64],
+    degree: usize,
+    range: Option<[f64; 2]>,
+) -> Option<Vec<DVec3>> {
     if degree == 0
         || poles.len() <= degree
         || knots.len() < poles.len().checked_add(degree)?.checked_add(1)?
     {
         return None;
     }
-    let (first, last) = (knots[degree], knots[poles.len()]);
+    let [start, end] = [knots[degree], knots[poles.len()]];
+    let [first, last] = range.map_or([start, end], |range| {
+        range.map(|value| value.max(start).min(end))
+    });
     let steps = ((poles.len() - degree) * 12).clamp(24, 4096);
     Some(
         (0..=steps)
@@ -253,9 +262,9 @@ mod tests {
     #[test]
     fn tolerates_invalid_spline_knots() {
         let poles = [DVec4::W; 2];
-        assert!(spline_points(&poles, &[0.0, 0.0, 1.0], 1).is_none());
+        assert!(spline_points(&poles, &[0.0, 0.0, 1.0], 1, None).is_none());
         for end in [-1.0, f64::NAN] {
-            let points = spline_points(&poles, &[0.0, 0.0, end, end], 1).unwrap();
+            let points = spline_points(&poles, &[0.0, 0.0, end, end], 1, None).unwrap();
             assert!(points.is_empty());
         }
     }

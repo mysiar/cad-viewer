@@ -12,6 +12,7 @@ different shape:
 | `example.3ds` | Icosahedron |
 | `example.3mf` | Two hexagonal rings on top of each other |
 | `example.amf` | Stairs |
+| `example.cgm` | Drawing of a bracket |
 | `example.dae` | Five-pointed star |
 | `example.dxf` | Torus |
 | `example.fbx` | House |

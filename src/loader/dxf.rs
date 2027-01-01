@@ -522,7 +522,7 @@ fn curve_points(entity: &Entity) -> Result<Vec<DVec3>, String> {
         })
         .collect();
     let degree = optional_usize(entity, 71)?.unwrap_or(3);
-    spline_points(&poles, &numbers(entity, 40)?, degree).ok_or_else(|| {
+    spline_points(&poles, &numbers(entity, 40)?, degree, None).ok_or_else(|| {
         format!(
             "Invalid DXF at line {}: {} entity has an invalid definition.",
             entity.line, entity.kind

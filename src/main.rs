@@ -197,7 +197,7 @@ impl CadViewerApp {
             loading: None,
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -268,17 +268,17 @@ impl CadViewerApp {
                 "CAD models",
                 &[
                     "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "3dm", "3DM", "amf",
-                    "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "dae", "DAE", "dwg", "DWG",
-                    "Dwg", "dxf", "DXF", "f3d", "F3D", "f3z", "F3Z", "fbx", "FBX", "fcstd",
-                    "FCStd", "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "iam",
-                    "IAM", "Iam", "igs", "IGS", "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt",
-                    "jt", "JT", "Jt", "off", "OFF", "Off", "ply", "PLY", "Ply", "sat", "SAT",
-                    "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp", "SKP", "Skp",
-                    "sldasm", "SLDASM", "SldAsm", "Sldasm", "sldprt", "SLDPRT", "SldPrt", "Sldprt",
-                    "par", "PAR", "Par", "psm", "PSM", "Psm", "step", "STEP", "Step", "stp", "STP",
-                    "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz",
-                    "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz",
-                    "X3DZ", "x_t", "X_T", "x_b", "X_B",
+                    "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "cgm", "CGM", "dae", "DAE",
+                    "dwg", "DWG", "Dwg", "dxf", "DXF", "f3d", "F3D", "f3z", "F3Z", "fbx", "FBX",
+                    "fcstd", "FCStd", "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF",
+                    "Gltf", "iam", "IAM", "Iam", "igs", "IGS", "Igs", "iges", "IGES", "Iges",
+                    "ipt", "IPT", "Ipt", "jt", "JT", "Jt", "off", "OFF", "Off", "ply", "PLY",
+                    "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp",
+                    "SKP", "Skp", "sldasm", "SLDASM", "SldAsm", "Sldasm", "sldprt", "SLDPRT",
+                    "SldPrt", "Sldprt", "par", "PAR", "Par", "psm", "PSM", "Psm", "step", "STEP",
+                    "Step", "stp", "STP", "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd",
+                    "usdz", "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D",
+                    "x3dv", "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -289,6 +289,7 @@ impl CadViewerApp {
             .add_filter("3DM", &["3dm", "3DM"])
             .add_filter("AMF", &["amf", "AMF"])
             .add_filter("BREP", &["brep", "BREP", "Brep", "brp", "BRP", "Brp"])
+            .add_filter("CGM", &["cgm", "CGM"])
             .add_filter("DAE", &["dae", "DAE"])
             .add_filter("DWG", &["dwg", "DWG", "Dwg"])
             .add_filter("DXF", &["dxf", "DXF"])
@@ -715,7 +716,7 @@ impl eframe::App for CadViewerApp {
                 }
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -860,6 +861,7 @@ impl eframe::App for CadViewerApp {
                         ui.label("3DM - Rhinoceros 3D (Robert McNeel & Associates)");
                         ui.label("AMF - ASTM International");
                         ui.label("BREP - Open CASCADE");
+                        ui.label("CGM - ISO (Computer Graphics Metafile)");
                         ui.label("DAE - Khronos Group");
                         ui.label("DWG - Autodesk AutoCAD");
                         ui.label("DXF - Autodesk");

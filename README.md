@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Siemens JT models (`.jt`), Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), CGM drawings, COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Siemens JT models (`.jt`), Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -30,7 +30,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.jt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.cgm`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.jt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -110,6 +110,7 @@ cargo run --release -- tests/fixtures/example.3ds
 cargo run --release -- tests/fixtures/example.3dm
 cargo run --release -- tests/fixtures/example.amf
 cargo run --release -- tests/fixtures/example.brep
+cargo run --release -- tests/fixtures/example.cgm
 cargo run --release -- tests/fixtures/example.dae
 cargo run --release -- tests/fixtures/example.dwg
 cargo run --release -- tests/fixtures/example.dxf
@@ -183,6 +184,10 @@ xdg-mime default cad-viewer.desktop model/step
 - **AMF** — Additive Manufacturing Format XML files. Vertices, triangles, and units are supported.
 - **BREP** — OpenCASCADE shapes in text form (`.brep`/`.brp`), as written by FreeCAD and other programs.
   Units are assumed to be millimetres. Binary BREP files are not supported.
+- **CGM** — Computer Graphics Metafiles (ISO 8632, WebCGM) in the binary and the clear text encoding. Lines,
+  curves, and the outlines of filled shapes are shown, and several pictures of a file are placed next to each
+  other. Drawings with a metric scale are converted to millimetres; otherwise one unit is one millimetre.
+  Texts, markers, images, and colours are not shown.
 - **DAE** — COLLADA XML files. Position arrays, triangle index primitives, and units are supported.
 - **DWG** — AutoCAD drawings from R13 to 2018 and newer. Model space 3D solids, regions, 3D faces,
   meshes, filled solids, lines, arcs, circles, ellipses, splines, helices, polylines, block
@@ -279,7 +284,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.jt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.cgm` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.jt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -304,8 +309,9 @@ xdg-mime default cad-viewer.desktop model/step
         ├── acis.rs            # ACIS SAT/SAB solid parser and tessellator (DWG, F3D, IPT, SAT)
         ├── amf.rs              # AMF XML parser
         ├── brep.rs             # curves, surfaces, and face tessellation of solid models
+        ├── cgm/                # Computer Graphics Metafile reader
         ├── dae.rs              # COLLADA DAE XML parser
-        ├── drawing.rs         # curve and block helpers (DWG, DXF)
+        ├── drawing.rs         # curve and block helpers (CGM, DWG, DXF)
         ├── dwg.rs             # AutoCAD DWG parser
         ├── dxf.rs              # AutoCAD ASCII DXF parser
         ├── f3d.rs              # Autodesk Fusion 360 design and archive parser
