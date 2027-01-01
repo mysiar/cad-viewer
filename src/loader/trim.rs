@@ -7,13 +7,16 @@
 //! points until the triangles follow the surface.
 
 use glam::{DVec2, DVec3};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet, VecDeque};
 
 /// Largest allowed ratio between chord deviation and chord length (about a
 /// 7.5° arc).
 const CHORD_RATIO: f64 = 0.017;
 /// Deviations below this fraction of the patch size are ignored.
 const MIN_DEVIATION: f64 = 5.0e-4;
+/// Cosine of the largest angle between the normals at the ends of an edge.
+const MAX_TURN_COS: f64 = 0.985;
 const MAX_REFINEMENT_POINTS: usize = 50_000;
 
 #[derive(Clone, Copy, Debug)]
@@ -31,18 +34,40 @@ pub type Evaluator<'a> = &'a dyn Fn(DVec2) -> Option<DVec3>;
 pub fn needs_split(a: LoopPoint, b: LoopPoint, size: f64, slack: f64, eval: Evaluator<'_>) -> bool {
     let chord = b.pos - a.pos;
     let length = chord.length();
-    let limit = (length * CHORD_RATIO).max(size * MIN_DEVIATION) + slack;
-    [0.25, 0.5, 0.75].into_iter().any(|t| {
-        eval(a.uv.lerp(b.uv, t)).is_some_and(|point| {
-            let offset = point - a.pos;
+    let ignored = size * MIN_DEVIATION + slack;
+    let deviation = [0.25, 0.5, 0.75]
+        .into_iter()
+        .filter_map(|t| {
+            let offset = eval(a.uv.lerp(b.uv, t))? - a.pos;
             let along = if length > 0.0 {
                 (offset.dot(chord) / (length * length)).clamp(0.0, 1.0)
             } else {
                 0.0
             };
-            (offset - chord * along).length() > limit
+            Some((offset - chord * along).length())
         })
-    })
+        .fold(0.0, f64::max);
+    if deviation > (length * CHORD_RATIO).max(size * MIN_DEVIATION) + slack {
+        return true;
+    }
+    // A chord along a narrow curved strip is long compared to its deviation,
+    // but may still cut off most of the curve.
+    deviation > ignored && turns(a.uv, b.uv, eval)
+}
+
+/// Whether the surface normals of two points differ clearly.
+fn turns(a: DVec2, b: DVec2, eval: Evaluator<'_>) -> bool {
+    let step = (b - a) * 1.0e-3;
+    let normal = |uv: DVec2, step: DVec2| {
+        let point = eval(uv)?;
+        let along = eval(uv + step)? - point;
+        let across = eval(uv + step.perp())? - point;
+        along.cross(across).try_normalize()
+    };
+    match (normal(a, step), normal(b, step)) {
+        (Some(first), Some(second)) => first.dot(second) < MAX_TURN_COS,
+        _ => false,
+    }
 }
 
 pub fn signed_area(points: &[LoopPoint]) -> f64 {
@@ -191,14 +216,15 @@ fn bridge_holes(
         for offset in 0..hole.len() {
             let start = (first + offset) % hole.len();
             let target = uv(hole[start]);
-            let mut order: Vec<usize> = (0..ring.len()).collect();
-            order.sort_by(|&a, &b| {
-                uv(ring[a])
-                    .distance_squared(target)
-                    .total_cmp(&uv(ring[b]).distance_squared(target))
-            });
-            bridge = order
-                .into_iter()
+            // The nearest corners first. Usually only a few of them are needed,
+            // so sorting them all would be slow. Distances are never negative,
+            // and then their bits have the same order.
+            let distance = |id: usize| uv(id).distance_squared(target).to_bits();
+            let mut order: BinaryHeap<_> = (0..ring.len())
+                .map(|position| Reverse((distance(ring[position]), position)))
+                .collect();
+            bridge = std::iter::from_fn(|| order.pop())
+                .map(|Reverse((_, position))| position)
                 .find(|&position| {
                     in_cone(position, target) && !blocked(hole[start], ring[position])
                 })
@@ -234,19 +260,14 @@ fn ear_clip(points: &[LoopPoint], ring: &[usize]) -> Vec<[usize; 3]> {
     let mut remaining = count;
     let mut current = 0;
 
+    let area = |position: usize, next: &[usize], previous: &[usize]| {
+        cross(uv(previous[position]), uv(position), uv(next[position]))
+    };
+    // Reflex corners are the only ones that can lie inside an ear.
+    let mut reflex: BTreeSet<usize> = (0..count)
+        .filter(|&position| area(position, &next, &previous) <= epsilon)
+        .collect();
     while remaining > 3 {
-        let area = |position: usize, next: &[usize], previous: &[usize]| {
-            cross(uv(previous[position]), uv(position), uv(next[position]))
-        };
-        // Reflex corners are the only ones that can lie inside an ear.
-        let mut reflex = Vec::new();
-        let mut position = current;
-        for _ in 0..remaining {
-            if area(position, &next, &previous) <= epsilon {
-                reflex.push(position);
-            }
-            position = next[position];
-        }
         let is_ear = |position: usize, next: &[usize], previous: &[usize]| {
             let (p, n) = (previous[position], next[position]);
             let (a, b, c) = (uv(p), uv(position), uv(n));
@@ -285,6 +306,14 @@ fn ear_clip(points: &[LoopPoint], ring: &[usize]) -> Vec<[usize; 3]> {
         triangles.push([ring[p], ring[ear], ring[n]]);
         next[p] = n;
         previous[n] = p;
+        reflex.remove(&ear);
+        for changed in [p, n] {
+            if area(changed, &next, &previous) <= epsilon {
+                reflex.insert(changed);
+            } else {
+                reflex.remove(&changed);
+            }
+        }
         remaining -= 1;
         // Skipping a corner avoids building large fans around one vertex.
         current = next[n];
@@ -526,6 +555,28 @@ mod tests {
                         "folded triangles: {count} points, radius {radius}, phase {phase}, center {center}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn follows_the_curve_of_a_long_narrow_strip() {
+        // The rounded edge of a plate: a quarter circle along a long line.
+        let eval = |uv: DVec2| Some(DVec3::new(uv.x.cos(), uv.x.sin(), uv.y));
+        let corners = [(0.0, 0.0), (1.5, 0.0), (1.5, 100.0), (0.0, 100.0)];
+        let outer = corners.map(|(u, v)| LoopPoint {
+            uv: DVec2::new(u, v),
+            pos: DVec3::new(f64::cos(u), f64::sin(u), v),
+        });
+        let triangles = triangulate(&outer, &[], DVec2::ONE, Some(&eval));
+        // The triangles in the middle must not cut through the curve.
+        for [a, b, c] in triangles {
+            let normal = (b - a).cross(c - a).normalize();
+            let center = (a + b + c) / 3.0;
+            let radial = DVec3::new(center.x, center.y, 0.0);
+            if center.z > 10.0 && center.z < 90.0 {
+                assert!(radial.length() > 0.95, "{center} is inside the curve");
+                assert!(normal.dot(radial.normalize()) > 0.9);
             }
         }
     }

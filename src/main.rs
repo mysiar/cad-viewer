@@ -25,6 +25,7 @@ const RECENT_FILES_LIMIT_KEY: &str = "recent_files_limit";
 const REMEMBER_LAST_FOLDER_KEY: &str = "remember_last_folder";
 const LAST_OPENED_FOLDER_KEY: &str = "last_opened_folder";
 const WIREFRAME_KEY: &str = "wireframe";
+const SHADING_KEY: &str = "shading";
 const SHOW_GRID_KEY: &str = "show_grid";
 const ORTHOGRAPHIC_KEY: &str = "orthographic";
 
@@ -67,6 +68,7 @@ fn main() -> eframe::Result<()> {
                 .and_then(|storage| storage.get_string(LAST_OPENED_FOLDER_KEY))
                 .and_then(|value| decode_path(&value));
             let wireframe = read_bool(storage, WIREFRAME_KEY, false);
+            let shading = read_bool(storage, SHADING_KEY, true);
             let show_grid = read_bool(storage, SHOW_GRID_KEY, true);
             let orthographic = read_bool(storage, ORTHOGRAPHIC_KEY, false);
 
@@ -83,6 +85,7 @@ fn main() -> eframe::Result<()> {
                 remember_last_folder,
                 last_opened_folder,
                 wireframe,
+                shading,
                 show_grid,
                 orthographic,
                 renderer,
@@ -112,7 +115,10 @@ struct CadViewerApp {
     last_opened_folder: Option<PathBuf>,
     camera: Camera,
     wireframe: bool,
+    shading: bool,
     show_grid: bool,
+    /// Turns the current model upside down; other files open normally.
+    flipped: bool,
     needs_fit: bool,
     renderer: Arc<Mutex<GlRenderer>>,
     show_about: bool,
@@ -130,6 +136,7 @@ impl CadViewerApp {
         remember_last_folder: bool,
         last_opened_folder: Option<PathBuf>,
         wireframe: bool,
+        shading: bool,
         show_grid: bool,
         orthographic: bool,
         renderer: Arc<Mutex<GlRenderer>>,
@@ -139,7 +146,7 @@ impl CadViewerApp {
         let mut app = Self {
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, AMF, DAE, DWG, DXF, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -147,7 +154,9 @@ impl CadViewerApp {
             last_opened_folder,
             camera,
             wireframe,
+            shading,
             show_grid,
+            flipped: false,
             needs_fit: true,
             renderer,
             show_about: false,
@@ -207,14 +216,15 @@ impl CadViewerApp {
             .add_filter(
                 "CAD models",
                 &[
-                    "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "amf", "AMF", "dae",
-                    "DAE", "dwg", "DWG", "Dwg", "dxf", "DXF", "fbx", "FBX", "fcstd", "FCStd",
-                    "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "igs", "IGS",
-                    "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt", "off", "OFF", "Off", "ply",
-                    "PLY", "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad",
-                    "skp", "SKP", "Skp", "sldprt", "SLDPRT", "SldPrt", "Sldprt", "step", "STEP",
-                    "Step", "stp", "STP", "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd",
-                    "usdz", "USDZ", "Usdz", "x_t", "X_T", "x_b", "X_B",
+                    "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "amf", "AMF", "brep",
+                    "BREP", "Brep", "brp", "BRP", "Brp", "dae", "DAE", "dwg", "DWG", "Dwg", "dxf",
+                    "DXF", "f3d", "F3D", "fbx", "FBX", "fcstd", "FCStd", "Fcstd", "FCSTD", "glb",
+                    "GLB", "Glb", "gltf", "GLTF", "Gltf", "igs", "IGS", "Igs", "iges", "IGES",
+                    "Iges", "ipt", "IPT", "Ipt", "off", "OFF", "Off", "ply", "PLY", "Ply", "sat",
+                    "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp", "SKP", "Skp",
+                    "sldprt", "SLDPRT", "SldPrt", "Sldprt", "step", "STEP", "Step", "stp", "STP",
+                    "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz",
+                    "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("STL", &["stl", "STL"])
@@ -222,9 +232,11 @@ impl CadViewerApp {
             .add_filter("OBJ", &["obj", "OBJ"])
             .add_filter("3DS", &["3ds", "3DS"])
             .add_filter("AMF", &["amf", "AMF"])
+            .add_filter("BREP", &["brep", "BREP", "Brep", "brp", "BRP", "Brp"])
             .add_filter("DAE", &["dae", "DAE"])
             .add_filter("DWG", &["dwg", "DWG", "Dwg"])
             .add_filter("DXF", &["dxf", "DXF"])
+            .add_filter("F3D", &["f3d", "F3D"])
             .add_filter("FBX", &["fbx", "FBX"])
             .add_filter("FCStd", &["fcstd", "FCStd", "Fcstd", "FCSTD"])
             .add_filter("GLB", &["glb", "GLB", "Glb"])
@@ -258,6 +270,11 @@ impl CadViewerApp {
         let absolute = absolute_path(path);
         match load_file(&absolute) {
             Ok(loaded) => {
+                let reloaded = self
+                    .document
+                    .as_ref()
+                    .is_some_and(|doc| doc.path == absolute);
+                self.flipped &= reloaded;
                 let mesh = loaded.mesh.clone();
                 let size = mesh.bounds.size();
                 let name = path
@@ -391,7 +408,9 @@ impl eframe::App for CadViewerApp {
         let mut reload = false;
         let mut reset_view = false;
         let mut toggle_wireframe = false;
+        let mut toggle_shading = false;
         let mut toggle_grid = false;
+        let mut toggle_flip = false;
 
         ctx.input(|i| {
             if i.modifiers.command && i.key_pressed(egui::Key::O) {
@@ -406,8 +425,14 @@ impl eframe::App for CadViewerApp {
             if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::W) {
                 toggle_wireframe = true;
             }
+            if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::S) {
+                toggle_shading = true;
+            }
             if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::G) {
                 toggle_grid = true;
+            }
+            if !i.modifiers.command && !i.modifiers.alt && i.key_pressed(egui::Key::F) {
+                toggle_flip = true;
             }
         });
 
@@ -434,8 +459,14 @@ impl eframe::App for CadViewerApp {
         if toggle_wireframe {
             self.wireframe = !self.wireframe;
         }
+        if toggle_shading {
+            self.shading = !self.shading;
+        }
         if toggle_grid {
             self.show_grid = !self.show_grid;
+        }
+        if toggle_flip {
+            self.flipped = !self.flipped;
         }
         if let Some(path) = dropped_path {
             self.open_path(&path);
@@ -509,7 +540,9 @@ impl eframe::App for CadViewerApp {
 
                 ui.menu_button("View", |ui| {
                     ui.checkbox(&mut self.wireframe, "Wireframe");
+                    ui.checkbox(&mut self.shading, "Shading");
                     ui.checkbox(&mut self.show_grid, "Show grid");
+                    ui.checkbox(&mut self.flipped, "Flip upside down");
                     ui.checkbox(&mut self.camera.orthographic, "Orthographic projection");
                     ui.separator();
                     if ui.button("Reset view (Home)").clicked() {
@@ -564,11 +597,25 @@ impl eframe::App for CadViewerApp {
                     self.wireframe = !self.wireframe;
                 }
                 if ui
+                    .selectable_label(self.shading, "Shading")
+                    .on_hover_text("Toggle light and shadow on surfaces (S)")
+                    .clicked()
+                {
+                    self.shading = !self.shading;
+                }
+                if ui
                     .selectable_label(self.show_grid, "Grid")
                     .on_hover_text("Toggle ground grid (G)")
                     .clicked()
                 {
                     self.show_grid = !self.show_grid;
+                }
+                if ui
+                    .selectable_label(self.flipped, "Flip")
+                    .on_hover_text("Turn the model upside down (F)")
+                    .clicked()
+                {
+                    self.flipped = !self.flipped;
                 }
                 if ui
                     .selectable_label(self.camera.orthographic, "Orthographic")
@@ -588,7 +635,7 @@ impl eframe::App for CadViewerApp {
             let Some(document) = &self.document else {
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, AMF, DAE, DWG, DXF, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -656,6 +703,8 @@ impl eframe::App for CadViewerApp {
                 view_proj: self.camera.view_projection(aspect),
                 camera_pos: self.camera.eye(),
                 wireframe: self.wireframe,
+                shading: self.shading,
+                flipped: self.flipped,
                 show_grid: self.show_grid,
             };
             let renderer = Arc::clone(&self.renderer);
@@ -704,9 +753,11 @@ impl eframe::App for CadViewerApp {
                         ui.label("OFF - Geomview (The Geometry Center)");
                         ui.label("3DS - Autodesk 3D Studio");
                         ui.label("AMF - ASTM International");
+                        ui.label("BREP - Open CASCADE");
                         ui.label("DAE - Khronos Group");
                         ui.label("DWG - Autodesk AutoCAD");
                         ui.label("DXF - Autodesk");
+                        ui.label("F3D - Autodesk Fusion 360");
                         ui.label("FBX - Kaydara (Autodesk)");
                         ui.label("FCStd - FreeCAD");
                         ui.label("GLB - Khronos Group");
@@ -792,6 +843,7 @@ impl eframe::App for CadViewerApp {
                 .unwrap_or_default(),
         );
         storage.set_string(WIREFRAME_KEY, self.wireframe.to_string());
+        storage.set_string(SHADING_KEY, self.shading.to_string());
         storage.set_string(SHOW_GRID_KEY, self.show_grid.to_string());
         storage.set_string(ORTHOGRAPHIC_KEY, self.camera.orthographic.to_string());
     }

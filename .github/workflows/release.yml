@@ -71,6 +71,9 @@ jobs:
             cp target/release/cad-viewer "dist/$pkg/"
           fi
           cp README.md CHANGELOG.md LICENSE "dist/$pkg/"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            cp cad-viewer.desktop cad-viewer-mime.xml "dist/$pkg/"
+          fi
           tar -czf "$pkg.tar.gz" -C dist "$pkg"
       - uses: actions/upload-artifact@v7
         with:

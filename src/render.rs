@@ -11,14 +11,18 @@ layout(location = 1) in vec3 a_normal;
 
 uniform mat4 u_view_proj;
 uniform float u_depth_bias;
+uniform bool u_flip;
+uniform vec3 u_center;
 
 out vec3 v_normal;
 out vec3 v_world_pos;
 
 void main() {
-    v_normal = a_normal;
-    v_world_pos = a_position;
-    vec4 clip = u_view_proj * vec4(a_position, 1.0);
+    // Half a turn around the x axis through the center of the model.
+    vec3 turn = u_flip ? vec3(1.0, -1.0, -1.0) : vec3(1.0);
+    v_normal = a_normal * turn;
+    v_world_pos = (a_position - u_center) * turn + u_center;
+    vec4 clip = u_view_proj * vec4(v_world_pos, 1.0);
     clip.z -= u_depth_bias * clip.w;
     gl_Position = clip;
 }
@@ -74,6 +78,10 @@ pub struct FrameParams {
     pub view_proj: Mat4,
     pub camera_pos: Vec3,
     pub wireframe: bool,
+    /// Draws surfaces in a single colour when off.
+    pub shading: bool,
+    /// Turns the model upside down, but not the grid.
+    pub flipped: bool,
     pub show_grid: bool,
 }
 
@@ -191,6 +199,8 @@ struct Uniforms {
     alpha: Option<glow::UniformLocation>,
     mode: Option<glow::UniformLocation>,
     depth_bias: Option<glow::UniformLocation>,
+    flip: Option<glow::UniformLocation>,
+    center: Option<glow::UniformLocation>,
 }
 
 #[derive(Clone, Copy)]
@@ -257,6 +267,8 @@ impl GlRenderer {
             alpha: gl.get_uniform_location(program, "u_alpha"),
             mode: gl.get_uniform_location(program, "u_mode"),
             depth_bias: gl.get_uniform_location(program, "u_depth_bias"),
+            flip: gl.get_uniform_location(program, "u_flip"),
+            center: gl.get_uniform_location(program, "u_center"),
         };
 
         let vao = gl.create_vertex_array()?;
@@ -381,8 +393,13 @@ impl GlRenderer {
                 frame.camera_pos.z,
             );
 
+            let center = mesh.bounds.center();
+            gl.uniform_3_f32(uniforms.center.as_ref(), center.x, center.y, center.z);
+            gl.uniform_1_i32(uniforms.flip.as_ref(), i32::from(frame.flipped));
+
             gl.disable(glow::BLEND);
-            set_material(gl, &uniforms, MODEL_COLOR, 1.0, 0, 0.0);
+            let mode = i32::from(!frame.shading);
+            set_material(gl, &uniforms, MODEL_COLOR, 1.0, mode, 0.0);
             gl.draw_elements(
                 glow::TRIANGLES,
                 uploaded.triangle_count,
@@ -415,6 +432,7 @@ impl GlRenderer {
                 gl.depth_mask(false);
                 gl.enable(glow::BLEND);
                 gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+                gl.uniform_1_i32(uniforms.flip.as_ref(), 0);
                 set_material(gl, &uniforms, GRID_COLOR, 0.45, 1, 0.0);
                 gl.draw_elements(
                     glow::LINES,

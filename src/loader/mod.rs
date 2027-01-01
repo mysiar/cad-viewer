@@ -5,6 +5,7 @@ mod dae;
 mod drawing;
 mod dwg;
 mod dxf;
+mod f3d;
 mod fbx;
 mod fcstd;
 mod gltf;
@@ -51,9 +52,11 @@ pub enum ModelFormat {
     Usdz,
     ThreeDs,
     Amf,
+    Brep,
     Dae,
     Dwg,
     Dxf,
+    F3d,
     Fbx,
     FcStd,
     Glb,
@@ -81,9 +84,11 @@ impl ModelFormat {
             Self::Usdz => "USDZ",
             Self::ThreeDs => "3DS",
             Self::Amf => "AMF",
+            Self::Brep => "BREP",
             Self::Dae => "DAE",
             Self::Dwg => "DWG",
             Self::Dxf => "DXF",
+            Self::F3d => "Fusion 360",
             Self::Fbx => "FBX",
             Self::FcStd => "FCStd",
             Self::Glb => "GLB",
@@ -125,6 +130,9 @@ fn load_bytes_with_base(
     let (raw, format, object_count, warning) = if lower.ends_with(".scad") {
         let (raw, warning) = scad::parse(bytes, base_dir)?;
         (raw, ModelFormat::Scad, 1, warning)
+    } else if lower.ends_with(".f3d") {
+        let (raw, warning) = f3d::parse(bytes)?;
+        (raw, ModelFormat::F3d, 1, warning)
     } else {
         let (raw, format, object_count) = parse_model(&lower, bytes, base_dir)?;
         (raw, format, object_count, None)
@@ -146,6 +154,8 @@ fn parse_model(
 ) -> Result<(RawMesh, ModelFormat, usize), String> {
     Ok(if lower.ends_with(".fcstd") {
         (fcstd::parse(bytes)?, ModelFormat::FcStd, 1)
+    } else if lower.ends_with(".brep") || lower.ends_with(".brp") {
+        (fcstd::parse_brep(bytes)?, ModelFormat::Brep, 1)
     } else if lower.ends_with(".glb") {
         (gltf::parse_glb(bytes, base_dir)?, ModelFormat::Glb, 1)
     } else if lower.ends_with(".gltf") {
@@ -194,7 +204,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, AMF, DAE, DWG, DXF, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, or X_T file."
                 .to_owned(),
         );
     })
@@ -203,6 +213,51 @@ fn parse_model(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loads_generated_mesh_samples() {
+        for (name, format, objects, triangles, min, max) in [
+            // Two copies of an object in another part of the archive.
+            (
+                "example.3mf",
+                ModelFormat::ThreeMf,
+                2,
+                96,
+                [90.0, 90.0, 0.0],
+                [110.0, 110.0, 12.0],
+            ),
+            (
+                "example.stl",
+                ModelFormat::StlBinary,
+                1,
+                48,
+                [-12.0, -12.0, 0.0],
+                [12.0, 12.0, 5.0],
+            ),
+            (
+                "example.obj",
+                ModelFormat::Obj,
+                1,
+                432,
+                [-8.0, -8.0, 0.0],
+                [8.0, 8.0, 26.0],
+            ),
+        ] {
+            let loaded = load_file(&Path::new("tests/fixtures").join(name)).unwrap();
+            assert_eq!(loaded.format, format, "{name}");
+            assert_eq!(loaded.object_count, objects, "{name}");
+            assert_eq!(loaded.mesh.model_triangle_count, triangles, "{name}");
+            let bounds = &loaded.mesh.bounds;
+            assert!(
+                bounds.min.distance(min.into()) < 1.0e-3,
+                "{name} {bounds:?}"
+            );
+            assert!(
+                bounds.max.distance(max.into()) < 1.0e-3,
+                "{name} {bounds:?}"
+            );
+        }
+    }
 
     #[test]
     fn dispatches_fbx_by_extension() {
@@ -387,6 +442,8 @@ mod tests {
     #[test]
     fn dispatches_example_files_by_extension() {
         for (example, names, format) in [
+            ("brep", ["a.brep", "a.BRP"], ModelFormat::Brep),
+            ("f3d", ["a.f3d", "a.F3D"], ModelFormat::F3d),
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
             ("sat", ["a.sat", "a.SAT"], ModelFormat::Sat),
             ("scad", ["a.scad", "a.SCAD"], ModelFormat::Scad),

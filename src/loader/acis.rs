@@ -43,8 +43,13 @@ struct Record {
 }
 
 impl Record {
+    /// Imprecise edges and vertices have their own types, such as
+    /// `tvertex-vertex`, which add fields to the end of the usual ones.
     fn is(&self, kind: &str) -> bool {
-        self.name == kind
+        match self.name.strip_suffix(kind) {
+            Some(prefix) => matches!(prefix, "" | "tvertex-" | "tedge-" | "tcoedge-"),
+            None => false,
+        }
     }
 
     /// A cursor placed after the fields shared by all entities: the attribute
@@ -400,30 +405,53 @@ impl Model {
     pub fn tessellate(&self) -> Result<Vec<Triangle>, String> {
         let mut triangles = Vec::new();
         let mut last_error = None;
-        for body in self.records.iter().filter(|record| record.is("body")) {
-            let mut fields = body.fields();
-            // ACIS 28 stores a flag before the lump pointer.
-            skip_version(&mut fields);
-            let lump = fields.reference();
-            let _wire = fields.reference();
-            let transform = self.transform(fields.reference());
-            for face in self.body_faces(lump) {
-                let first = triangles.len();
-                if let Err(error) = self.tessellate_face(face, &mut triangles) {
-                    last_error = Some(error);
-                }
-                for point in triangles[first..].iter_mut().flatten() {
-                    *point = transform.apply(*point);
-                }
-                if transform.mirrors() {
-                    triangles[first..].iter_mut().for_each(|t| t.swap(1, 2));
-                }
-            }
+        for index in 0..self.body_count() {
+            last_error = self
+                .tessellate_body(index, &mut triangles)
+                .err()
+                .or(last_error);
         }
         match last_error {
             Some(error) if triangles.is_empty() => Err(error),
             _ => Ok(triangles),
         }
+    }
+
+    pub fn body_count(&self) -> usize {
+        self.bodies().count()
+    }
+
+    fn bodies(&self) -> impl Iterator<Item = &Record> {
+        self.records.iter().filter(|record| record.is("body"))
+    }
+
+    /// Adds the triangles of one body. An error means that faces are missing,
+    /// but the others are added anyway.
+    pub fn tessellate_body(&self, index: usize, output: &mut Vec<Triangle>) -> Result<(), String> {
+        let body = self
+            .bodies()
+            .nth(index)
+            .ok_or("The ACIS body is missing.")?;
+        let mut fields = body.fields();
+        // ACIS 28 stores a flag before the lump pointer.
+        skip_version(&mut fields);
+        let lump = fields.reference();
+        let _wire = fields.reference();
+        let transform = self.transform(fields.reference());
+        let mut result = Ok(());
+        for face in self.body_faces(lump) {
+            let first = output.len();
+            if let Err(error) = self.tessellate_face(face, output) {
+                result = Err(error);
+            }
+            for point in output[first..].iter_mut().flatten() {
+                *point = transform.apply(*point);
+            }
+            if transform.mirrors() {
+                output[first..].iter_mut().for_each(|t| t.swap(1, 2));
+            }
+        }
+        result
     }
 
     fn body_faces(&self, lump: Option<usize>) -> Vec<usize> {
@@ -618,7 +646,9 @@ impl Model {
         }
         if matches!(tokens.get(pos + 1), Some(Token::Word(word)) if word == "ref") {
             cursor.pos += 2;
-            let &(record, position) = self.subtypes.get(cursor.count()?)?;
+            // Not `count`: the number is not related to the size of this record.
+            let index = cursor.number().filter(|index| *index >= 0.0)?;
+            let &(record, position) = self.subtypes.get(index as usize)?;
             cursor = Cursor {
                 tokens: &self.records[record].tokens,
                 pos: position,
@@ -761,6 +791,32 @@ impl Model {
                     SurfaceKind::HelixTube {
                         helix,
                         radius: radius.filter(|radius| *radius > 0.0)?,
+                    }
+                } else if name == "helix_spl_line" {
+                    skip_version(&mut cursor);
+                    let along = (cursor.bound()?, cursor.bound()?);
+                    cursor.bound();
+                    cursor.bound();
+                    let range = (cursor.bound(), cursor.bound());
+                    let helix = read_helix(&mut cursor, range)?;
+                    // The definition ends with the direction of the line.
+                    let mut depth = 0;
+                    let end = (cursor.pos..cursor.tokens.len()).find(|&pos| {
+                        match cursor.tokens[pos] {
+                            Token::Open => depth += 1,
+                            Token::Close if depth == 0 => return true,
+                            Token::Close => depth -= 1,
+                            _ => {}
+                        }
+                        false
+                    })?;
+                    let binary = matches!(cursor.tokens[end - 1], Token::Vector(_));
+                    cursor.pos = end.checked_sub(if binary { 1 } else { 3 })?;
+                    let line = cursor.vector().filter(|line| line.length_squared() > 0.0)?;
+                    SurfaceKind::HelixBand {
+                        helix,
+                        line,
+                        range: along,
                     }
                 } else {
                     SurfaceKind::Nurbs(find_spline(&cursor, read_spline_surface)?)
@@ -1000,6 +1056,29 @@ mod tests {
         let triangles = Model::from_sat(&text).unwrap().tessellate().unwrap();
         let expected = PI * 1.5875f64.powi(2) * 100.0;
         assert!((volume(&triangles) / expected - 1.0).abs() < 0.01);
+        assert_eq!(open_edges(&triangles), 0);
+    }
+
+    #[test]
+    fn reads_imprecise_edges_and_vertices() {
+        // The same cylinder, but with the names for imprecise geometry.
+        let text = std::fs::read_to_string("tests/fixtures/example.sat").unwrap();
+        let expected = Model::from_sat(&text).unwrap().tessellate().unwrap();
+        let text: String = text
+            .lines()
+            .map(|line| {
+                let kind = ["coedge ", "edge ", "vertex "]
+                    .into_iter()
+                    .find(|kind| line.trim_start_matches(['-', ' ']).starts_with(kind));
+                match kind.map(str::trim_end) {
+                    Some(kind) => line.replacen(kind, &format!("t{kind}-{kind}"), 1) + "\n",
+                    None => format!("{line}\n"),
+                }
+            })
+            .collect();
+        assert!(text.contains("tedge-edge") && text.contains("tcoedge-coedge"));
+        let triangles = Model::from_sat(&text).unwrap().tessellate().unwrap();
+        assert_eq!(triangles.len(), expected.len());
         assert_eq!(open_edges(&triangles), 0);
     }
 

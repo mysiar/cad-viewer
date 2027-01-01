@@ -10,6 +10,7 @@ different shape:
 | File | Shape |
 | --- | --- |
 | `example.3ds` | Icosahedron |
+| `example.3mf` | Two hexagonal rings on top of each other |
 | `example.amf` | Stairs |
 | `example.dae` | Five-pointed star |
 | `example.dxf` | Torus |
@@ -18,9 +19,11 @@ different shape:
 | `example.glb` | Cup |
 | `example.gltf` | Gem |
 | `example.igs` | Pipe flange |
+| `example.obj` | Pawn (chess piece) |
 | `example.off` | Hexagonal prism |
 | `example.ply` | Pyramid |
 | `example.step` | Mounting plate |
+| `example.stl` | Cross |
 | `example.usdc` | Gear |
 | `example.usdz` | Snowman |
 
@@ -28,17 +31,22 @@ different shape:
 
 `example_bushing.stp` is not written by `generate.py` either, but is original work for this project
 too: a hexagonal bushing with a hole of exactly half the diameter of the face around it.
+The same applies to `example_faces.brep`, made with FreeCAD: a sphere, a prism with a curved
+outline, and a flat slot with a hole that touches its round end.
 
 ## From other projects
 
 These files are unchanged apart from their names, except for `example.stp`, which was exported from
-the original FreeCAD document. They are not covered by the license of this
+the original FreeCAD document, `example.brep`, which was turned upside down and converted from STEP,
+and `example.f3d`, whose material library was removed. They are not covered by the license of this
 project. Each `LICENSE.<extension>.txt` has the license text, original name, and commit.
 
 | File | Source | License |
 | --- | --- | --- |
+| `example.brep` | Volume knob of [MaxMix](https://github.com/t3knomanzer/maxmix-hardware) | Apache-2.0 |
 | `example.dwg` | [Macroboard](https://github.com/KopyTKG/Macroboard) | CC0-1.0 |
 | `example_r2000.dwg`, `example_r2004.dwg`, `example_r2007.dwg`, `example_r2018.dwg` | [BMAS Gauge Blocks](https://github.com/Breen-Machine-Automation-Services-LLC/gauge-blocks-cad) | MIT |
+| `example.f3d`, `example_hidden_body.f3d` | [Rocketry files](https://github.com/rlhatcher/rocketry-files) | MIT |
 | `example.ipt` | [NIST PMI test models](https://pages.nist.gov/CAD-PMI-Testing/models.html) | Public domain (US) |
 | `example.sat` | [Ansys example data](https://github.com/ansys/example-data) | MIT |
 | `example.skp` | [dutchman-cad/skp](https://github.com/dutchman-cad/skp) | CC0-1.0 |

@@ -6,7 +6,7 @@
 #   make install-rust-unix
 #   # then restart shell or: . "$HOME/.cargo/env"
 #   make build
-#   make run CAD=/path/to/model.stl
+#   make run CAD=tests/fixtures/example.stl
 #   sudo make install     # optional: system-wide install + desktop entry
 
 SHELL := /bin/bash
@@ -40,11 +40,11 @@ help:
 	@echo "  install-rust-windows   Install Rust via winget (Windows PowerShell)"
 	@echo "  deps-ubuntu            Install Linux build deps (Ubuntu/Debian)"
 	@echo "  build                  Build release binary"
-	@echo "  run                    Run with no file (file dialog)"
-	@echo "  run-cad                Run with a file: make run-cad CAD=/path/to/model.stl"
-	@echo "  run-linux              Run on Linux. Use: make run-linux CAD=/path/to/model.stl"
-	@echo "  run-macos              Run on macOS. Use: make run-macos CAD=/path/to/model.stl"
-	@echo "  run-windows            Run on Windows (PowerShell). Use: make run-windows CAD=C:\\path\\model.stl"
+	@echo "  run                    Run, optionally with a file: make run CAD=tests/fixtures/example.stl"
+	@echo "  run-cad                Same as run"
+	@echo "  run-linux              Run on Linux. Use: make run-linux CAD=tests/fixtures/example.stl"
+	@echo "  run-macos              Run on macOS. Use: make run-macos CAD=tests/fixtures/example.stl"
+	@echo "  run-windows            Run on Windows (PowerShell). Use: make run-windows CAD=tests/fixtures/example.stl"
 	@echo "  install                Install to $(PREFIX) (binary, desktop entry, file types) - Linux, uses sudo"
 	@echo "  uninstall              Remove installed files from $(PREFIX) - Linux, uses sudo"
 	@echo "  check                  Cargo check"
@@ -105,8 +105,7 @@ fmt:
 test:
 	$(CARGO) test
 
-run:
-	$(CARGO) run --release
+run: run-cad
 
 run-cad:
 	@if [ -n "$(CAD)" ]; then \

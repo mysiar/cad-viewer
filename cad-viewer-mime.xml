@@ -32,6 +32,15 @@
     <sub-class-of type="application/xml"/>
     <glob pattern="*.amf"/>
   </mime-type>
+  <mime-type type="model/x-brep">
+    <comment>OpenCASCADE BREP shape</comment>
+    <sub-class-of type="text/plain"/>
+    <magic priority="60">
+      <match type="string" offset="0" value="DBRep_DrawableShape"/>
+    </magic>
+    <glob pattern="*.brep"/>
+    <glob pattern="*.brp"/>
+  </mime-type>
   <mime-type type="model/vnd.collada+xml">
     <comment>COLLADA 3D model</comment>
     <sub-class-of type="application/xml"/>
@@ -44,6 +53,11 @@
   <mime-type type="image/vnd.dxf">
     <comment>AutoCAD DXF drawing</comment>
     <glob pattern="*.dxf"/>
+  </mime-type>
+  <mime-type type="application/vnd.autodesk.fusion360">
+    <comment>Autodesk Fusion 360 design</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.f3d"/>
   </mime-type>
   <mime-type type="application/vnd.autodesk.fbx">
     <comment>Autodesk FBX 3D model</comment>
