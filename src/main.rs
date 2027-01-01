@@ -146,7 +146,7 @@ impl CadViewerApp {
         let mut app = Self {
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -222,10 +222,11 @@ impl CadViewerApp {
                     "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "igs", "IGS", "Igs",
                     "iges", "IGES", "Iges", "ipt", "IPT", "Ipt", "off", "OFF", "Off", "ply", "PLY",
                     "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp",
-                    "SKP", "Skp", "sldprt", "SLDPRT", "SldPrt", "Sldprt", "step", "STEP", "Step",
-                    "stp", "STP", "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz",
-                    "USDZ", "Usdz", "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv",
-                    "X3DV", "x3dz", "X3DZ", "x_t", "X_T", "x_b", "X_B",
+                    "SKP", "Skp", "sldprt", "SLDPRT", "SldPrt", "Sldprt", "par", "PAR", "Par",
+                    "psm", "PSM", "Psm", "step", "STEP", "Step", "stp", "STP", "Stp", "usdc",
+                    "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz", "wrl", "WRL",
+                    "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz", "X3DZ",
+                    "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -252,6 +253,7 @@ impl CadViewerApp {
             .add_filter("SCAD", &["scad", "SCAD", "Scad"])
             .add_filter("SKP", &["skp", "SKP", "Skp"])
             .add_filter("SLDPRT", &["sldprt", "SLDPRT", "SldPrt", "Sldprt"])
+            .add_filter("PAR, PSM", &["par", "PAR", "Par", "psm", "PSM", "Psm"])
             .add_filter("STEP", &["step", "STEP", "Step", "stp", "STP", "Stp"])
             .add_filter("USDC", &["usdc", "USDC", "Usdc", "usd", "USD", "Usd"])
             .add_filter("USDZ", &["usdz", "USDZ", "Usdz"])
@@ -640,7 +642,7 @@ impl eframe::App for CadViewerApp {
             let Some(document) = &self.document else {
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -775,6 +777,7 @@ impl eframe::App for CadViewerApp {
                         ui.label("SCAD - OpenSCAD");
                         ui.label("SKP - Trimble SketchUp");
                         ui.label("SLDPRT - Dassault SOLIDWORKS");
+                        ui.label("PAR, PSM - Siemens Solid Edge");
                         ui.label("STEP - ISO 10303");
                         ui.label("USDC - Pixar");
                         ui.label("USDZ - Pixar and Apple");

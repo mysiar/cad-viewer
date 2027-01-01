@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2027-01-01
+
+### Added
+
+- Solid Edge loading: parts (`.par`) and sheet metal (`.psm`) with all their design bodies
+- File dialog filter, About dialog entry, and Linux file types for the format
+- Solid Edge sample model with tests
+
+### Fixed
+
+- Ring edges on revolved and offset surfaces in Parasolid data (also X_T and SLDPRT) were cut to a few points or put in the wrong place
+- Offsets of closed tubes in Parasolid data could be filled wrongly at their ends
+
 ## [1.6.0] - 2027-01-01
 
 ### Added

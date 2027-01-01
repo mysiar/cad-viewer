@@ -140,6 +140,14 @@
     <comment>SOLIDWORKS part</comment>
     <glob pattern="*.sldprt"/>
   </mime-type>
+  <mime-type type="application/x-solidedge-part">
+    <comment>Solid Edge part</comment>
+    <glob pattern="*.par"/>
+  </mime-type>
+  <mime-type type="application/x-solidedge-sheet-metal">
+    <comment>Solid Edge sheet metal part</comment>
+    <glob pattern="*.psm"/>
+  </mime-type>
   <mime-type type="model/step">
     <comment>STEP CAD model</comment>
     <sub-class-of type="text/plain"/>

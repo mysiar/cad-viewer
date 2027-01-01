@@ -9,7 +9,7 @@ use crate::mesh::{MeshWelder, RawMesh};
 use glam::{DVec2, DVec3, DVec4};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-const ANGULAR_STEP: f64 = TAU / 48.0;
+pub(super) const ANGULAR_STEP: f64 = TAU / 48.0;
 
 pub type Triangle = [DVec3; 3];
 
@@ -1704,7 +1704,7 @@ impl Surface {
         (a.winding[0] == -b.winding[0]).then_some(lower.winding[0] < 0)
     }
 
-    fn natural_normal(&self, uv: DVec2) -> Option<DVec3> {
+    pub fn natural_normal(&self, uv: DVec2) -> Option<DVec3> {
         let step = match &self.kind {
             SurfaceKind::Nurbs(spline) => (spline.high - spline.low) * 1.0e-4,
             _ => DVec2::splat(1.0e-4),
@@ -1970,13 +1970,25 @@ impl Surface {
             },
             SurfaceKind::Nurbs(ref spline) => {
                 let size = spline.high - spline.low;
+                // Both sides of a seam have to be the same points.
+                let wrapped = |index: usize, closed: bool| {
+                    if closed {
+                        index % GRID_STEPS
+                    } else {
+                        index
+                    }
+                };
+                // Normals vanish in the corners of some patches.
+                let margin = |closed: bool| if closed { 0.0 } else { 1.0e-3 };
+                let margin = DVec2::new(margin(spline.closed[0]), margin(spline.closed[1]));
                 let points = (0..=GRID_STEPS)
                     .map(|j| {
                         (0..=GRID_STEPS)
                             .map(|i| {
+                                let (i, j) =
+                                    (wrapped(i, spline.closed[0]), wrapped(j, spline.closed[1]));
                                 let t = DVec2::new(i as f64, j as f64) / GRID_STEPS as f64;
-                                // Normals vanish in the corners of some patches.
-                                let inside = t.clamp(DVec2::splat(1.0e-3), DVec2::splat(0.999));
+                                let inside = t.clamp(margin, DVec2::ONE - margin);
                                 let normal = self.natural_normal(spline.low + size * inside)?;
                                 let point = spline.eval_clamped(spline.low + size * t)?;
                                 Some(point + normal * distance)
@@ -2198,5 +2210,28 @@ mod tests {
                 assert!(error < 1.0e-3, "{found} instead of {u}, {t}");
             }
         }
+    }
+
+    /// A wavy tube around the z axis.
+    fn wavy_tube() -> Surface {
+        let poles = [3.0, 4.0, 2.0, 3.0]
+            .iter()
+            .enumerate()
+            .map(|(z, x)| DVec4::new(*x, 0.0, z as f64, 1.0))
+            .collect();
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let profile = Profile::Curve(Curve {
+            kind: CurveKind::Nurbs(SplineCurve::new(3, knots, poles).unwrap()),
+            reversed: false,
+        });
+        Surface::revolved(&profile, DVec3::ZERO, DVec3::Z, &[vec![DVec3::X]]).unwrap()
+    }
+
+    #[test]
+    fn keeps_offsets_of_tubes_closed() {
+        let tube = wavy_tube();
+        assert!(tube.periods()[0].is_some());
+        let offset = tube.offset(0.5).unwrap();
+        assert!(offset.periods()[0].is_some());
     }
 }

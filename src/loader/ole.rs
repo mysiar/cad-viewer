@@ -1,5 +1,5 @@
-//! OLE2 compound document reader, the container of Inventor and older
-//! SOLIDWORKS parts.
+//! OLE2 compound document reader, the container of Inventor, Solid
+//! Edge, and older SOLIDWORKS parts.
 
 pub const OLE_MAGIC: &[u8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1";
 const MAX_REGULAR_SECTOR: u32 = 0xFFFF_FFFA;
