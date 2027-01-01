@@ -6,7 +6,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 
 ## Features
 
-- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
+- Open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts, Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts, STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid
@@ -29,7 +29,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
+`CAD` can be any `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.igs`, `.iges`, `.ipt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldprt`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b` file (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -128,6 +128,7 @@ cargo run --release -- tests/fixtures/example.step
 cargo run --release -- tests/fixtures/example.usdc
 cargo run --release -- tests/fixtures/example.usdz
 cargo run --release -- tests/fixtures/example.wrl
+cargo run --release -- tests/fixtures/example.x3d
 cargo run --release -- tests/fixtures/example.x_t
 ```
 
@@ -234,6 +235,10 @@ xdg-mime default cad-viewer.desktop model/step
   textures, texts, and points are not supported. The files do not contain their unit: models exported with
   KiCad StepUp are converted from tenths of an inch, models below 0.1 units are taken as metres, and all others
   as millimetres. The axes are kept as they are in the file.
+- **X3D** — scenes in XML (`.x3d`, compressed `.x3dz`) and classic (`.x3dv`) form, with the same contents as
+  VRML, and also triangle and quad sets, flat shapes, and CAD assemblies, parts, and faces. The unit of the file
+  is used if it has one; if not, the same rules as for VRML apply. Models are turned from y up to z up. Binary files (`.x3db`), prototypes in other
+  files, NURBS, and geospatial nodes are not supported.
 - **X_T** — Parasolid transmit files in text (`.x_t`) or neutral binary (`.x_b`) form. Blend surfaces are
   approximated, and models are converted to millimetres.
 
@@ -252,7 +257,7 @@ xdg-mime default cad-viewer.desktop model/step
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x_t` / `.x_b` file |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.igs` / `.iges` / `.ipt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldprt` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` file |
 
 ## Project layout
 
@@ -304,7 +309,7 @@ xdg-mime default cad-viewer.desktop model/step
         ├── threemf.rs          # 3MF package parser
         ├── trim.rs             # trimmed surface triangulation
         ├── usd.rs              # USD crate and USDZ package parser
-        └── vrml/               # VRML parser
+        └── vrml/               # VRML and X3D parser
 ```
 
 The app shows all bundled license texts in its "Third-Party Library Licenses" window

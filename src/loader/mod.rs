@@ -55,6 +55,7 @@ pub enum ModelFormat {
     Usd,
     Usdz,
     Vrml,
+    X3d,
     ThreeDs,
     Amf,
     Brep,
@@ -89,6 +90,7 @@ impl ModelFormat {
             Self::Usd => "USD",
             Self::Usdz => "USDZ",
             Self::Vrml => "VRML",
+            Self::X3d => "X3D",
             Self::ThreeDs => "3DS",
             Self::Amf => "AMF",
             Self::Brep => "BREP",
@@ -146,6 +148,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
         let (raw, warning) = vrml::parse(bytes, base_dir)?;
         (raw, ModelFormat::Vrml, 1, warning)
+    } else if lower.ends_with(".x3d") || lower.ends_with(".x3dv") || lower.ends_with(".x3dz") {
+        let (raw, warning) = vrml::parse(bytes, base_dir)?;
+        (raw, ModelFormat::X3d, 1, warning)
     } else {
         let (raw, format, object_count) = parse_model(&lower, bytes, base_dir)?;
         (raw, format, object_count, None)
@@ -217,7 +222,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, FBX, FCStd, GLB, GLTF, IGES, IPT, OFF, PLY, SAT, SCAD, SKP, SLDPRT, STEP, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -467,6 +472,7 @@ mod tests {
             ("usdc", ["a.usdc", "a.USD"], ModelFormat::Usd),
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),
             ("wrl", ["a.wrl", "a.WRZ"], ModelFormat::Vrml),
+            ("x3d", ["a.x3d", "a.X3DV"], ModelFormat::X3d),
             ("x_t", ["a.x_t", "a.X_T"], ModelFormat::Parasolid),
         ] {
             let bytes = std::fs::read(format!("tests/fixtures/example.{example}")).unwrap();

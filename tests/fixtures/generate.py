@@ -417,6 +417,58 @@ Transform {{
 """)
 
 
+def x3d():
+    """A table in centimetres, as an assembly of parts with legs from a prototype."""
+    legs = "\n".join(
+        f"""      <CADPart name="Leg" translation="{x} {y} 35.5" rotation="1 0 0 {math.pi / 2:.12g}">
+        <CADFace><ProtoInstance name="Leg" containerField="shape"/></CADFace>
+      </CADPart>"""
+        for x in (-50, 50)
+        for y in (-25, 25)
+    )
+    points, faces = prism([(-60, -30), (-55, -35), (55, -35), (60, -30), (60, 30), (55, 35), (-55, 35), (-60, 30)], 4)
+    points = ", ".join(f"{x} {y} {z + 71:g}" for x, y, z in points)
+    index = ", ".join(f"{a} {b} {c}" for a, b, c in triangulate(faces))
+    (OUT / "example.x3d").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- Table in centimetres, for tests of CAD Viewer -->
+<X3D profile="Interchange" version="3.3">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <unit category="length" name="centimetre" conversionFactor="0.01"/>
+  </head>
+  <Scene>
+    <ProtoDeclare name="Leg">
+      <ProtoInterface>
+        <field name="height" type="SFFloat" accessType="initializeOnly" value="71"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Shape>
+          <Cylinder radius="3">
+            <IS><connect nodeField="height" protoField="height"/></IS>
+          </Cylinder>
+        </Shape>
+      </ProtoBody>
+    </ProtoDeclare>
+    <!-- The y axis points up in X3D -->
+    <Transform rotation="1 0 0 {-math.pi / 2:.12g}">
+    <CADAssembly name="Table">
+      <CADPart name="Top">
+        <CADFace>
+          <Shape containerField="shape">
+            <IndexedTriangleSet index="{index}">
+              <Coordinate point="{points}"/>
+            </IndexedTriangleSet>
+          </Shape>
+        </CADFace>
+      </CADPart>
+{legs}
+    </CADAssembly>
+    </Transform>
+  </Scene>
+</X3D>
+""")
+
+
 PIN = """Shape {
         appearance Appearance { material Material { diffuseColor 0.8 0.8 0.8 } }
         geometry IndexedFaceSet {
@@ -566,6 +618,7 @@ if __name__ == "__main__":
     studio_3ds()
     fbx()
     vrml()
+    x3d()
     solids()
     dxf()
     usd()

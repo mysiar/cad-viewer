@@ -170,6 +170,19 @@
     <glob pattern="*.wrl"/>
     <glob pattern="*.wrz"/>
   </mime-type>
+  <mime-type type="model/x3d+xml">
+    <comment>X3D model</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.x3d"/>
+    <glob pattern="*.x3dz"/>
+  </mime-type>
+  <mime-type type="model/x3d-vrml">
+    <comment>X3D model in classic form</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="#X3D "/>
+    </magic>
+    <glob pattern="*.x3dv"/>
+  </mime-type>
   <mime-type type="model/vnd.parasolid.transmit.text">
     <comment>Parasolid text model</comment>
     <sub-class-of type="text/plain"/>

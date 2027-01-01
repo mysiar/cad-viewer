@@ -1,13 +1,22 @@
 //! Reads the text of a VRML file to a tree of nodes.
 //!
-//! Versions 1.0 and 2.0 (VRML97) share their basic syntax. Types of fields are
+//! Versions 1.0 and 2.0 (VRML97) and the classic form of X3D share their basic
+//! syntax. Types of fields are
 //! not needed: numbers, texts, and nodes of a value are collected separately.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-const MAX_DEPTH: usize = 128;
-const MAX_NODES: usize = 5_000_000;
+/// The kind of nodes whose type is defined in another file
+pub const EXTERNAL: &str = "EXTERNPROTO";
+
+pub const MAX_DEPTH: usize = 128;
+pub const MAX_NODES: usize = 5_000_000;
+
+/// The field of the root that has the metres per unit, if the file tells it
+pub const LENGTH_UNIT: &str = "UNIT length";
+/// The same for the radians per unit
+pub const ANGLE_UNIT: &str = "UNIT angle";
 
 #[derive(Clone, Debug, Default)]
 pub struct Value {
@@ -79,6 +88,8 @@ pub struct Parser<'a> {
     nodes: usize,
     names: HashMap<String, Rc<Node>>,
     prototypes: HashMap<String, Rc<Prototype>>,
+    /// Node types that are defined in other files
+    externals: HashSet<String>,
     /// Values for the fields of the current prototype.
     bindings: HashMap<String, Rc<Value>>,
 }
@@ -92,6 +103,7 @@ pub fn parse(text: &str) -> Result<Node, String> {
         nodes: 0,
         names: HashMap::new(),
         prototypes: HashMap::new(),
+        externals: HashSet::new(),
         bindings: HashMap::new(),
     };
     parser.body(String::new())
@@ -171,7 +183,7 @@ impl<'a> Parser<'a> {
         let end = self.position.min(self.text.len());
         let lines = self.text.as_bytes()[..end].iter();
         let line = lines.filter(|byte| **byte == b'\n').count() + 1;
-        format!("The VRML file is invalid in line {line}: {problem}.")
+        format!("The file is invalid in line {line}: {problem}.")
     }
 
     /// Reads fields and nodes up to the closing brace or the end of the file.
@@ -179,7 +191,7 @@ impl<'a> Parser<'a> {
         self.depth += 1;
         self.nodes += 1;
         if self.depth > MAX_DEPTH || self.nodes > MAX_NODES {
-            return Err("The nodes in the VRML file are nested too deeply.".to_owned());
+            return Err("The nodes in the file are nested too deeply.".to_owned());
         }
         let mut node = Node {
             kind,
@@ -199,17 +211,24 @@ impl<'a> Parser<'a> {
             };
             match word {
                 "PROTO" => self.prototype()?,
-                "EXTERNPROTO" => {
-                    self.word()?;
+                EXTERNAL => {
+                    let name = self.word()?.to_owned();
+                    self.externals.insert(name);
                     self.interface()?;
                     self.value()?;
+                }
+                "UNIT" => {
+                    let category = self.word()?;
+                    self.word()?;
+                    let value = Rc::new(self.value()?);
+                    node.fields.insert(format!("UNIT {category}"), value);
                 }
                 "ROUTE" => {
                     for _ in 0..3 {
                         self.word()?;
                     }
                 }
-                "eventIn" | "eventOut" => {
+                "eventIn" | "eventOut" | "inputOnly" | "outputOnly" => {
                     self.word()?;
                     self.word()?;
                     if self.peek() == Some(Token::Word("IS")) {
@@ -217,7 +236,7 @@ impl<'a> Parser<'a> {
                         self.word()?;
                     }
                 }
-                "field" | "exposedField" => {
+                "field" | "exposedField" | "initializeOnly" | "inputOutput" => {
                     self.word()?;
                     self.field(&mut node)?;
                 }
@@ -336,7 +355,9 @@ impl<'a> Parser<'a> {
         if self.next() != Some(Token::Open) {
             return Err(self.error("a brace is missing"));
         }
-        let node = self.body(word.to_owned())?;
+        let external = self.externals.contains(word);
+        let kind = if external { EXTERNAL } else { word };
+        let node = self.body(kind.to_owned())?;
         let Some(prototype) = self.prototypes.get(word).cloned() else {
             return Ok(Some(Rc::new(node)));
         };
@@ -391,16 +412,25 @@ impl<'a> Parser<'a> {
                     let position = self.position;
                     self.word()?;
                     // Fields of external prototypes have no default.
-                    let has_value = access.ends_with("ield")
-                        && !matches!(
-                            self.peek(),
-                            Some(
-                                Token::ListClose
-                                    | Token::Word(
-                                        "field" | "exposedField" | "eventIn" | "eventOut"
-                                    )
-                            )
-                        );
+                    let has_value = matches!(
+                        access,
+                        "field" | "exposedField" | "initializeOnly" | "inputOutput"
+                    ) && !matches!(
+                        self.peek(),
+                        Some(
+                            Token::ListClose
+                                | Token::Word(
+                                    "field"
+                                        | "exposedField"
+                                        | "eventIn"
+                                        | "eventOut"
+                                        | "initializeOnly"
+                                        | "inputOutput"
+                                        | "inputOnly"
+                                        | "outputOnly"
+                                )
+                        )
+                    );
                     if has_value {
                         self.position = position;
                         self.field(&mut node)?;
@@ -412,7 +442,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-fn parse_number(word: &str) -> Option<f64> {
+pub fn parse_number(word: &str) -> Option<f64> {
     if let Some(digits) = word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
         return u32::from_str_radix(digits, 16).ok().map(f64::from);
     }

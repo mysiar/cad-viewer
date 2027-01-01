@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2027-01-01
+
+### Added
+
+- X3D loading in XML (`.x3d`, compressed `.x3dz`) and classic (`.x3dv`) form: everything that is shown from VRML files, triangle and quad sets, flat shapes, CAD assemblies with parts and faces, prototypes, and units of lengths and angles
+- File dialog filter, About dialog entry, and Linux file types for the format
+- X3D sample model with tests
+
+### Changed
+
+- VRML files that use prototypes from other files show a warning in the status bar
+
 ## [1.5.0] - 2027-01-01
 
 ### Added
