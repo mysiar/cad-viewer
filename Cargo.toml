@@ -31,6 +31,8 @@ epaint_default_fonts = "0.38"
 zstd = "0.14"
 image = { version = "0.25", default-features = false, features = ["png"] }
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz", "optimization"] }
+usvg = { version = "0.51", default-features = false, features = ["memmap-fonts", "system-fonts", "text"] }
+i_triangle = "0.54"
 
 [profile.release]
 lto = "thin"

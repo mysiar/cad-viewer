@@ -633,6 +633,51 @@ def cgm():
     (OUT / "example.cgm").write_bytes(data)
 
 
+def svg():
+    """A bearing with dimensions, on a page of 90 x 60 mm."""
+    balls = "\n".join(
+        f'    <use href="#ball" x="{30 + 15 * math.cos(a):.3f}" y="{30 + 15 * math.sin(a):.3f}"/>'
+        for a in (math.tau * i / 9 for i in range(9))
+    )
+    (OUT / "example.svg").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="60mm" viewBox="0 0 90 60">
+  <style>
+    .ring {{ fill: url(#steel); fill-rule: evenodd; stroke: #223; stroke-width: 0.4 }}
+    .center {{ stroke: #c22; stroke-width: 0.2; stroke-dasharray: 4 1 1 1 }}
+    .size {{ stroke: #06c; stroke-width: 0.25 }}
+  </style>
+  <defs>
+    <linearGradient id="steel" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8edf2"/>
+      <stop offset="0.5" stop-color="#8b98a8"/>
+      <stop offset="1" stop-color="#d5dce4"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.35" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#56606c"/>
+    </radialGradient>
+    <circle id="ball" r="3.5" fill="url(#shine)"/>
+    <pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="0.4" height="2" fill="#223"/>
+    </pattern>
+    <clipPath id="half"><rect x="60" y="8" width="16" height="22"/></clipPath>
+  </defs>
+  <rect x="1.25" y="1.25" width="87.5" height="57.5" fill="none" stroke="#223" stroke-width="0.5"/>
+  <path class="ring" d="M8 30a22 22 0 1 1 44 0a22 22 0 1 1-44 0zM13 30a17 17 0 1 0 34 0a17 17 0 1 0-34 0z"/>
+  <path class="ring" d="M17 30a13 13 0 1 1 26 0a13 13 0 1 1-26 0zM22 30a8 8 0 1 0 16 0a8 8 0 1 0-16 0z"/>
+  <g>
+{balls}
+  </g>
+  <rect x="62" y="8" width="12" height="44" fill="#ffd34d" fill-opacity="0.5" stroke="#223" stroke-width="0.4"/>
+  <rect x="62" y="8" width="12" height="44" fill="url(#hatch)" clip-path="url(#half)"/>
+  <path class="center" d="M4 30H56M30 4V56M58 30H78"/>
+  <path class="size" d="M76 8H84M76 52H84M82 8V52" fill="none"/>
+  <path d="M82 8l-1 4h2zM82 52l-1-4h2z" fill="#06c"/>
+  <text x="81" y="30" transform="rotate(-90 81 30)" font-family="sans-serif" font-size="3.5" text-anchor="middle" fill="#06c">44</text>
+</svg>
+""")
+
+
 def usd():
     from pxr import Usd, UsdGeom, UsdUtils
 
@@ -684,4 +729,5 @@ if __name__ == "__main__":
     solids()
     dxf()
     cgm()
+    svg()
     usd()

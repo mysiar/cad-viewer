@@ -19,6 +19,7 @@ mod jt;
 mod obj;
 mod off;
 mod ole;
+mod painter;
 mod parasolid;
 mod patch;
 mod ply;
@@ -32,6 +33,7 @@ mod sldprt;
 mod solidedge;
 mod step;
 mod stl;
+mod svg;
 mod threeds;
 mod threemf;
 mod trim;
@@ -63,6 +65,7 @@ pub enum ModelFormat {
     SldPrt,
     SolidEdge,
     Step,
+    Svg,
     Usd,
     Usdz,
     Vrml,
@@ -104,6 +107,7 @@ impl ModelFormat {
             Self::SldPrt => "SLDPRT",
             Self::SolidEdge => "Solid Edge",
             Self::Step => "STEP",
+            Self::Svg => "SVG",
             Self::Usd => "USD",
             Self::Usdz => "USDZ",
             Self::Vrml => "VRML",
@@ -129,7 +133,7 @@ impl ModelFormat {
 
     /// Whether this is a format for pictures instead of CAD and 3D models.
     pub fn is_graphics(self) -> bool {
-        matches!(self, Self::Cgm)
+        matches!(self, Self::Cgm | Self::Svg)
     }
 }
 
@@ -182,6 +186,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".iam") {
         let (raw, objects, warning) = iam::parse(bytes, base_dir)?;
         (raw, ModelFormat::Iam, objects, warning)
+    } else if lower.ends_with(".svg") || lower.ends_with(".svgz") {
+        let (raw, warning) = svg::parse(bytes)?;
+        (raw, ModelFormat::Svg, 1, warning)
     } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
         let (raw, warning) = vrml::parse(bytes, base_dir)?;
         (raw, ModelFormat::Vrml, 1, warning)
@@ -264,7 +271,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, SVG, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -522,6 +529,7 @@ mod tests {
             ("sldprt", ["a.sldprt", "a.SLDPRT"], ModelFormat::SldPrt),
             ("par", ["a.par", "a.PSM"], ModelFormat::SolidEdge),
             ("step", ["a.step", "a.STP"], ModelFormat::Step),
+            ("svg", ["a.svg", "a.SVGZ"], ModelFormat::Svg),
             ("usdc", ["a.usdc", "a.USD"], ModelFormat::Usd),
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),
             ("wrl", ["a.wrl", "a.WRZ"], ModelFormat::Vrml),

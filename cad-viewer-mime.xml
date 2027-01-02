@@ -175,6 +175,16 @@
     <glob pattern="*.step"/>
     <glob pattern="*.stp"/>
   </mime-type>
+  <mime-type type="image/svg+xml">
+    <comment>SVG image</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.svg"/>
+  </mime-type>
+  <mime-type type="image/svg+xml-compressed">
+    <comment>Compressed SVG image</comment>
+    <sub-class-of type="application/gzip"/>
+    <glob pattern="*.svgz"/>
+  </mime-type>
   <mime-type type="model/vnd.usdc">
     <comment>Binary USD 3D scene</comment>
     <magic priority="60">

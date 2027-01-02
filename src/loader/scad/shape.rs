@@ -31,7 +31,16 @@ pub fn merged(shapes: &Shapes) -> Shapes {
 
 /// Builds shapes from contours of any direction, which cut holes in each other.
 pub fn from_contours(contours: Vec<Contour>) -> Shapes {
-    vec![contours].overlay_as::<i64>(&NO_SHAPES, OverlayRule::Subject, FillRule::EvenOdd)
+    resolved(contours, FillRule::EvenOdd, None)
+}
+
+/// Builds the part of a shape inside another one from contours that can cross
+/// each other.
+pub fn resolved(contours: Vec<Contour>, rule: FillRule, clip: Option<&Shapes>) -> Shapes {
+    match clip {
+        Some(clip) => vec![contours].overlay_as::<i64>(clip, OverlayRule::Intersect, rule),
+        None => vec![contours].overlay_as::<i64>(&NO_SHAPES, OverlayRule::Subject, rule),
+    }
 }
 
 pub fn transform(shapes: &Shapes, matrix: &DAffine3) -> Shapes {

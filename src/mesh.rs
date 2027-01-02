@@ -35,7 +35,7 @@ pub type Rgb = [u8; 3];
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct Paint {
-    /// The last value is not used.
+    /// Red, green, blue, and opacity.
     pub color: [u8; 4],
     /// Higher layers cover lower ones. Between 0 (the grid) and 1.
     pub layer: f32,

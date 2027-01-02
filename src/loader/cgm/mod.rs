@@ -8,13 +8,14 @@ mod command;
 mod paint;
 
 use super::drawing::spline_points;
+use super::painter::{triangles, Painter, TOO_COMPLEX};
 use super::scad::shape as region;
 use crate::mesh::{RawMesh, Rgb};
 use crate::render::is_light;
 use command::{Code, Params, Precision, Real, Token};
 use glam::{DAffine2, DMat2, DVec2, DVec4};
 use i_overlay::core::overlay_rule::OverlayRule;
-use paint::{Painter, Shape};
+use paint::Shape;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
@@ -28,7 +29,6 @@ const GAP: f64 = 0.1;
 const LINE_WIDTH: f64 = 0.001;
 const WHITE: Rgb = [255; 3];
 const BLACK: Rgb = [0; 3];
-const TOO_COMPLEX: &str = "The CGM file is too complex to display.";
 
 type Line = Vec<DVec2>;
 
@@ -679,10 +679,10 @@ impl Reader {
                     width: None,
                     points: vec![a, b, c, a, c, d],
                 };
-                painter.draw(&page, offset)?;
+                page.draw(offset, &mut painter)?;
             }
             for shape in &shapes {
-                painter.draw(shape, offset)?;
+                shape.draw(offset, &mut painter)?;
             }
         }
         let mesh = painter.finish(background);
@@ -718,8 +718,7 @@ fn filled(outlines: &[Line], clip: Option<[DVec2; 2]>) -> Vec<DVec2> {
         ];
         shapes = region::combine(&shapes, &vec![vec![area]], OverlayRule::Intersect);
     }
-    let triangles = shapes.iter().flat_map(|shape| region::triangulate(shape));
-    triangles.flatten().collect()
+    triangles(&shapes)
 }
 
 /// Adds up points that are relative to the previous one.

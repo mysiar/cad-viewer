@@ -24,6 +24,7 @@ different shape:
 | `example.off` | Hexagonal prism |
 | `example.ply` | Pyramid |
 | `example.step` | Mounting plate |
+| `example.svg` | Drawing of a ball bearing |
 | `example.stl` | Cross |
 | `example.usdc` | Gear |
 | `example.usdz` | Snowman |

@@ -7,7 +7,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 ## Features
 
 - **CAD and 3D models:** open binary or ASCII STL files, 3MF packages (including external `.model` parts and build transforms), Wavefront OBJ files, Autodesk 3DS binary files, Rhino models (`.3dm`), AMF XML files, OpenCASCADE BREP shapes (`.brep`/`.brp`), COLLADA DAE files, AutoCAD DWG drawings, ASCII DXF drawings, Autodesk Fusion 360 designs (`.f3d`) and archives with linked designs (`.f3z`), binary FBX files, FreeCAD FCStd documents, glTF (GLTF) files, binary glTF (GLB) files, IGES (`.igs`/`.iges`) files, Autodesk Inventor IPT parts and IAM assemblies, Siemens JT models (`.jt`), Geomview OFF and Stanford PLY meshes, ACIS SAT files, OpenSCAD models (`.scad`), SketchUp SKP models, SOLIDWORKS SLDPRT parts and SLDASM assemblies, Solid Edge parts and sheet metal (`.par`/`.psm`), STEP (`.step`/`.stp`) files, USD scenes (`.usdc`/`.usdz`), VRML scenes (`.wrl`), X3D scenes (`.x3d`/`.x3dv`), and Parasolid (`.x_t`/`.x_b`) files; units are converted to millimetres where the format defines them
-- **Vector graphics:** open CGM files in their colours, on the background of the file or on white
+- **Vector graphics:** open CGM drawings and SVG images (`.svg`/`.svgz`) in their colours, on the background of the file or on white
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
 - Solid model with optional shading, triangle wireframe, and ground grid; vector graphics open without the grid, and the setting for models is kept
@@ -31,7 +31,7 @@ make build
 make run CAD=tests/fixtures/example.stl
 ```
 
-`CAD` can be any CAD or 3D model: `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.jt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b`; or a vector graphics file: `.cgm` (extensions are matched case-insensitively).
+`CAD` can be any CAD or 3D model: `.stl`, `.3mf`, `.obj`, `.3ds`, `.3dm`, `.amf`, `.brep`, `.brp`, `.dae`, `.dwg`, `.dxf`, `.f3d`, `.f3z`, `.fbx`, `.fcstd`, `.gltf`, `.glb`, `.iam`, `.igs`, `.iges`, `.ipt`, `.jt`, `.off`, `.ply`, `.sat`, `.sab`, `.scad`, `.skp`, `.sldasm`, `.sldprt`, `.par`, `.psm`, `.step`, `.stp`, `.usd`, `.usdc`, `.usdz`, `.wrl`, `.wrz`, `.x3d`, `.x3dv`, `.x3dz`, `.x_t`, or `.x_b`; or a vector graphics file: `.cgm`, `.svg`, or `.svgz` (extensions are matched case-insensitively).
 
 ## Prerequisites
 
@@ -133,6 +133,7 @@ cargo run --release -- tests/fixtures/example.sldasm
 cargo run --release -- tests/fixtures/example.sldprt
 cargo run --release -- tests/fixtures/example.par
 cargo run --release -- tests/fixtures/example.step
+cargo run --release -- tests/fixtures/example.svg
 cargo run --release -- tests/fixtures/example.usdc
 cargo run --release -- tests/fixtures/example.usdz
 cargo run --release -- tests/fixtures/example.wrl
@@ -277,6 +278,12 @@ These are pictures instead of models. They open without the grid; `G` shows it u
   if it has none. Several pictures of a file are placed next to each other. Drawings with a metric scale are
   converted to millimetres; otherwise one unit is one millimetre. Hatched and patterned shapes are shown as
   outlines, and dashed lines as solid ones. Texts, markers, and images are not shown.
+- **SVG** — Scalable Vector Graphics, also compressed (`.svg`/`.svgz`). Shapes, strokes with dashes, styles, linear
+  and radial gradients, patterns, transparency, clip paths, and texts are shown in their real size (96 pixels are one
+  inch) on white, or on dark grey if everything in the file is almost white. Texts use the installed fonts. Masks have
+  hard edges, and overlapping shapes of a transparent group are visible through each other. Images, filters such as
+  blur and shadows, blend modes, animations, and scripts are not supported; the status bar mentions the parts that
+  are missing.
 
 ## Controls
 
@@ -293,7 +300,7 @@ These are pictures instead of models. They open without the grid; `G` shows it u
 | `F`                 | Turn the model upside down                                                                                                                                                                                                                                                                                                                             |
 | `Ctrl/Cmd+O`        | Open file dialog                                                                                                                                                                                                                                                                                                                                       |
 | `Ctrl/Cmd+R`        | Reload current file                                                                                                                                                                                                                                                                                                                                    |
-| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.jt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` model, or `.cgm` graphics |
+| Drag & drop         | Open dropped `.stl` / `.3mf` / `.obj` / `.3ds` / `.3dm` / `.amf` / `.brep` / `.brp` / `.dae` / `.dwg` / `.dxf` / `.f3d` / `.f3z` / `.fbx` / `.fcstd` / `.gltf` / `.glb` / `.iam` / `.igs` / `.iges` / `.ipt` / `.jt` / `.off` / `.ply` / `.sat` / `.sab` / `.scad` / `.skp` / `.sldasm` / `.sldprt` / `.par` / `.psm` / `.step` / `.stp` / `.usd` / `.usdc` / `.usdz` / `.wrl` / `.wrz` / `.x3d` / `.x3dv` / `.x3dz` / `.x_t` / `.x_b` model, or `.cgm` / `.svg` / `.svgz` graphics |
 
 ## Project layout
 
@@ -338,6 +345,7 @@ These are pictures instead of models. They open without the grid; `G` shows it u
         ├── ole.rs              # OLE2 compound document reader (IAM, IPT, SLDASM, SLDPRT, PAR, PSM)
         ├── parasolid.rs        # Parasolid XT parser (X_T, SLDPRT, PAR, PSM)
         ├── patch.rs           # meshing of faces with edges in surface parameters (BREP, FCStd, 3DM)
+        ├── painter.rs          # coloured triangles and lines of vector graphics (CGM, SVG)
         ├── ply.rs              # Stanford PLY mesh parser
         ├── rhino/              # Rhino 3DM parser
         ├── rse.rs              # Autodesk Inventor segment reader (IAM, IPT)
@@ -349,6 +357,7 @@ These are pictures instead of models. They open without the grid; `G` shows it u
         ├── sldprt.rs           # SOLIDWORKS part container reader
         ├── step.rs             # STEP (ISO 10303-21) parser
         ├── stl.rs              # binary and ASCII STL parser
+        ├── svg.rs              # SVG shapes, gradients, patterns, and clip paths
         ├── threeds.rs          # Autodesk 3DS binary parser
         ├── threemf.rs          # 3MF package parser
         ├── trim.rs             # trimmed surface triangulation

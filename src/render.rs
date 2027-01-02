@@ -8,7 +8,7 @@ use std::sync::Arc;
 const VERTEX_SHADER: &str = r#"#version 330 core
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec3 a_color;
+layout(location = 2) in vec4 a_color;
 layout(location = 3) in float a_layer;
 
 uniform mat4 u_view_proj;
@@ -19,7 +19,7 @@ uniform bool u_painted;
 
 out vec3 v_normal;
 out vec3 v_world_pos;
-out vec3 v_color;
+out vec4 v_color;
 
 void main() {
     // Half a turn around the x axis through the center of the model.
@@ -41,7 +41,7 @@ void main() {
 const FRAGMENT_SHADER: &str = r#"#version 330 core
 in vec3 v_normal;
 in vec3 v_world_pos;
-in vec3 v_color;
+in vec4 v_color;
 
 uniform vec3 u_camera_pos;
 uniform vec3 u_color;
@@ -52,10 +52,12 @@ out vec4 frag_color;
 
 void main() {
     vec3 color;
+    float alpha = u_alpha;
     if (u_mode == 1) {
         color = u_color;
     } else if (u_mode == 2) {
-        color = v_color;
+        color = v_color.rgb;
+        alpha = v_color.a;
     } else {
         vec3 n = normalize(v_normal);
         if (!gl_FrontFacing) {
@@ -73,7 +75,7 @@ void main() {
             + vec3(0.65, 0.75, 1.0) * (0.18 * fill);
         color = u_color * light + vec3(spec);
     }
-    frag_color = vec4(color, u_alpha);
+    frag_color = vec4(color, alpha);
 }
 "#;
 
@@ -313,7 +315,7 @@ impl GlRenderer {
         gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(paint_vbo));
         let stride = std::mem::size_of::<Paint>() as i32;
-        gl.vertex_attrib_pointer_f32(2, 3, glow::UNSIGNED_BYTE, true, stride, 0);
+        gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, stride, 0);
         gl.vertex_attrib_pointer_f32(3, 1, glow::FLOAT, false, stride, 4);
         gl.bind_vertex_array(None);
         gl.bind_buffer(glow::ARRAY_BUFFER, None);
@@ -450,6 +452,14 @@ impl GlRenderer {
 
             gl.disable(glow::BLEND);
             let mode = if painted {
+                // The triangles are in the order of their layers.
+                gl.enable(glow::BLEND);
+                gl.blend_func_separate(
+                    glow::SRC_ALPHA,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                    glow::ONE,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                );
                 2
             } else {
                 i32::from(!frame.shading)
