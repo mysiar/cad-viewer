@@ -152,30 +152,6 @@ impl Loading {
     }
 }
 
-/// Whether the grid is shown. Graphics open without it, and don't change the
-/// setting for models.
-struct Grid {
-    saved: bool,
-    /// Only set while graphics are shown.
-    graphics: Option<bool>,
-}
-
-impl Grid {
-    fn open(&mut self, graphics: bool, reloaded: bool) {
-        let last = self.graphics.filter(|_| reloaded);
-        self.graphics = graphics.then(|| last.unwrap_or(false));
-    }
-
-    fn shown(&mut self) -> &mut bool {
-        self.graphics.as_mut().unwrap_or(&mut self.saved)
-    }
-
-    fn toggle(&mut self) {
-        let shown = self.shown();
-        *shown = !*shown;
-    }
-}
-
 struct CadViewerApp {
     ctx: egui::Context,
     loading: Option<Loading>,
@@ -188,7 +164,7 @@ struct CadViewerApp {
     camera: Camera,
     wireframe: bool,
     shading: bool,
-    grid: Grid,
+    show_grid: bool,
     /// Turns the current model upside down; other files open normally.
     flipped: bool,
     needs_fit: bool,
@@ -230,10 +206,7 @@ impl CadViewerApp {
             camera,
             wireframe,
             shading,
-            grid: Grid {
-                saved: show_grid,
-                graphics: None,
-            },
+            show_grid,
             flipped: false,
             needs_fit: true,
             renderer,
@@ -278,6 +251,14 @@ impl CadViewerApp {
         self.recent_files.retain(|existing| existing != &path);
         self.recent_files.insert(0, path);
         self.recent_files.truncate(self.recent_files_limit);
+    }
+
+    /// Vector graphics are always shown without shading, grid, and orthographic
+    /// projection. The settings are kept for the next model.
+    fn shows_graphics(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|document| document.loaded.format.is_graphics())
     }
 
     fn reset_view(&mut self) {
@@ -379,7 +360,6 @@ impl CadViewerApp {
                     .as_ref()
                     .is_some_and(|doc| doc.path == absolute);
                 self.flipped &= reloaded;
-                self.grid.open(loaded.format.is_graphics(), reloaded);
                 let mesh = loaded.mesh.clone();
                 let size = mesh.bounds.size();
                 let name = file_name(&absolute);
@@ -562,11 +542,12 @@ impl eframe::App for CadViewerApp {
         if toggle_wireframe {
             self.wireframe = !self.wireframe;
         }
-        if toggle_shading {
+        let graphics = self.shows_graphics();
+        if toggle_shading && !graphics {
             self.shading = !self.shading;
         }
-        if toggle_grid {
-            self.grid.toggle();
+        if toggle_grid && !graphics {
+            self.show_grid = !self.show_grid;
         }
         if toggle_flip {
             self.flipped = !self.flipped;
@@ -643,10 +624,15 @@ impl eframe::App for CadViewerApp {
 
                 ui.menu_button("View", |ui| {
                     ui.checkbox(&mut self.wireframe, "Wireframe");
-                    ui.checkbox(&mut self.shading, "Shading");
-                    ui.checkbox(self.grid.shown(), "Show grid");
+                    model_checkbox(ui, graphics, &mut self.shading, "Shading");
+                    model_checkbox(ui, graphics, &mut self.show_grid, "Show grid");
                     ui.checkbox(&mut self.flipped, "Flip upside down");
-                    ui.checkbox(&mut self.camera.orthographic, "Orthographic projection");
+                    model_checkbox(
+                        ui,
+                        graphics,
+                        &mut self.camera.orthographic,
+                        "Orthographic projection",
+                    );
                     ui.separator();
                     if ui.button("Reset view (Home)").clicked() {
                         self.reset_view();
@@ -699,20 +685,20 @@ impl eframe::App for CadViewerApp {
                 {
                     self.wireframe = !self.wireframe;
                 }
-                if ui
-                    .selectable_label(self.shading, "Shading")
-                    .on_hover_text("Toggle light and shadow on surfaces (S)")
-                    .clicked()
-                {
-                    self.shading = !self.shading;
-                }
-                if ui
-                    .selectable_label(*self.grid.shown(), "Grid")
-                    .on_hover_text("Toggle ground grid (G)")
-                    .clicked()
-                {
-                    self.grid.toggle();
-                }
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.shading,
+                    "Shading",
+                    "Toggle light and shadow on surfaces (S)",
+                );
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.show_grid,
+                    "Grid",
+                    "Toggle ground grid (G)",
+                );
                 if ui
                     .selectable_label(self.flipped, "Flip")
                     .on_hover_text("Turn the model upside down (F)")
@@ -720,13 +706,13 @@ impl eframe::App for CadViewerApp {
                 {
                     self.flipped = !self.flipped;
                 }
-                if ui
-                    .selectable_label(self.camera.orthographic, "Orthographic")
-                    .on_hover_text("Toggle orthographic projection")
-                    .clicked()
-                {
-                    self.camera.orthographic = !self.camera.orthographic;
-                }
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.camera.orthographic,
+                    "Orthographic",
+                    "Toggle orthographic projection",
+                );
             });
         });
 
@@ -810,14 +796,16 @@ impl eframe::App for CadViewerApp {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             }
 
+            let mut camera = self.camera;
+            camera.orthographic &= !graphics;
             let params = FrameParams {
                 mesh: Some(mesh),
-                view_proj: self.camera.view_projection(aspect),
+                view_proj: camera.view_projection(aspect),
                 camera_pos: self.camera.eye(),
                 wireframe: self.wireframe,
-                shading: self.shading,
+                shading: self.shading && !graphics,
                 flipped: self.flipped,
-                show_grid: *self.grid.shown(),
+                show_grid: self.show_grid && !graphics,
             };
             let renderer = Arc::clone(&self.renderer);
             let callback = egui::PaintCallback {
@@ -994,7 +982,7 @@ impl eframe::App for CadViewerApp {
         );
         storage.set_string(WIREFRAME_KEY, self.wireframe.to_string());
         storage.set_string(SHADING_KEY, self.shading.to_string());
-        storage.set_string(SHOW_GRID_KEY, self.grid.saved.to_string());
+        storage.set_string(SHOW_GRID_KEY, self.show_grid.to_string());
         storage.set_string(ORTHOGRAPHIC_KEY, self.camera.orthographic.to_string());
     }
 
@@ -1077,6 +1065,31 @@ fn text_width(ui: &egui::Ui, text: &str) -> f32 {
         .fonts_mut(|fonts| fonts.layout_job(job))
         .rect
         .width()
+}
+
+const MODELS_ONLY: &str = "Not available for vector graphics";
+
+/// A checkbox for a setting that is off while graphics are shown.
+fn model_checkbox(ui: &mut egui::Ui, graphics: bool, setting: &mut bool, label: &str) {
+    let mut shown = *setting && !graphics;
+    let checkbox = ui
+        .add_enabled(!graphics, egui::Checkbox::new(&mut shown, label))
+        .on_disabled_hover_text(MODELS_ONLY);
+    if checkbox.changed() {
+        *setting = shown;
+    }
+}
+
+/// Like `model_checkbox`, but for the toolbar.
+fn model_button(ui: &mut egui::Ui, graphics: bool, setting: &mut bool, label: &str, hint: &str) {
+    let button = egui::Button::selectable(*setting && !graphics, label);
+    let button = ui
+        .add_enabled(!graphics, button)
+        .on_hover_text(hint)
+        .on_disabled_hover_text(MODELS_ONLY);
+    if button.clicked() {
+        *setting = !*setting;
+    }
 }
 
 fn truncate_to_width(ui: &egui::Ui, text: &str, max_width: f32) -> String {
@@ -1186,25 +1199,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hides_the_grid_of_graphics() {
+    fn locks_model_settings_for_graphics() {
+        let click = |graphics: bool, setting: &mut bool| {
+            let ctx = egui::Context::default();
+            let mut center = egui::Pos2::ZERO;
+            for pressed in [None, Some(true), Some(false)] {
+                let mut input = egui::RawInput::default();
+                if let Some(pressed) = pressed {
+                    input.events = vec![
+                        egui::Event::PointerMoved(center),
+                        egui::Event::PointerButton {
+                            pos: center,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::default(),
+                        },
+                    ];
+                }
+                let mut output = ctx.run_ui(input, |ui| {
+                    let start = ui.cursor().min;
+                    model_button(ui, graphics, setting, "Grid", "");
+                    center = start + egui::vec2(10.0, 8.0);
+                });
+                output.textures_delta.clear();
+            }
+        };
         for saved in [true, false] {
-            let mut grid = Grid {
-                saved,
-                graphics: None,
-            };
-            grid.open(false, false);
-            assert_eq!(*grid.shown(), saved);
-            grid.open(true, false);
-            assert!(!*grid.shown());
-            // Changes only last until another file is opened.
-            grid.toggle();
-            grid.open(true, true);
-            assert!(*grid.shown());
-            assert_eq!(grid.saved, saved);
-            grid.open(true, false);
-            assert!(!*grid.shown());
-            grid.open(false, false);
-            assert_eq!(*grid.shown(), saved);
+            let mut setting = saved;
+            click(true, &mut setting);
+            assert_eq!(setting, saved);
+            click(false, &mut setting);
+            assert_eq!(setting, !saved);
         }
     }
 

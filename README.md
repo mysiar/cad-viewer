@@ -10,7 +10,7 @@ Simple cross-platform CAD viewer written in Rust (`eframe/egui` + OpenGL via `gl
 - **Vector graphics:** open CGM drawings and SVG images (`.svg`/`.svgz`) in their colours, on the background of the file or on white
 - Interactive orbit / pan / zoom camera with perspective and orthographic projection
 - Wireframe display of 2D and 3D drawing curves; flat drawings open in a top view
-- Solid model with optional shading, triangle wireframe, and ground grid; vector graphics open without the grid, and the setting for models is kept
+- Solid model with optional shading, triangle wireframe, and ground grid; shading, grid, and orthographic projection are switched off for vector graphics, and come back with the next model
 - Open a model via dialog, CLI argument, drag & drop, or `Ctrl/Cmd+O`
 - Reload the current file from disk (`Ctrl/Cmd+R`)
 - Files load in the background, with an indicator; the window stays responsive
@@ -271,7 +271,8 @@ xdg-mime default cad-viewer.desktop model/step
 
 ### Vector graphics
 
-These are pictures instead of models. They open without the grid; `G` shows it until another file is opened.
+These are pictures instead of models. Shading, grid, and orthographic projection are
+switched off and can't be changed while they are open; the settings for models are kept.
 
 - **CGM** — Computer Graphics Metafiles (ISO 8632, WebCGM) in the binary and the clear text encoding. Lines,
   curves, and filled shapes are shown with their colours and widths on the background of the file, or on white
