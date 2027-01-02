@@ -152,6 +152,30 @@ impl Loading {
     }
 }
 
+/// Whether the grid is shown. Graphics open without it, and don't change the
+/// setting for models.
+struct Grid {
+    saved: bool,
+    /// Only set while graphics are shown.
+    graphics: Option<bool>,
+}
+
+impl Grid {
+    fn open(&mut self, graphics: bool, reloaded: bool) {
+        let last = self.graphics.filter(|_| reloaded);
+        self.graphics = graphics.then(|| last.unwrap_or(false));
+    }
+
+    fn shown(&mut self) -> &mut bool {
+        self.graphics.as_mut().unwrap_or(&mut self.saved)
+    }
+
+    fn toggle(&mut self) {
+        let shown = self.shown();
+        *shown = !*shown;
+    }
+}
+
 struct CadViewerApp {
     ctx: egui::Context,
     loading: Option<Loading>,
@@ -164,7 +188,7 @@ struct CadViewerApp {
     camera: Camera,
     wireframe: bool,
     shading: bool,
-    show_grid: bool,
+    grid: Grid,
     /// Turns the current model upside down; other files open normally.
     flipped: bool,
     needs_fit: bool,
@@ -206,7 +230,10 @@ impl CadViewerApp {
             camera,
             wireframe,
             shading,
-            show_grid,
+            grid: Grid {
+                saved: show_grid,
+                graphics: None,
+            },
             flipped: false,
             needs_fit: true,
             renderer,
@@ -350,6 +377,7 @@ impl CadViewerApp {
                     .as_ref()
                     .is_some_and(|doc| doc.path == absolute);
                 self.flipped &= reloaded;
+                self.grid.open(loaded.format.is_graphics(), reloaded);
                 let mesh = loaded.mesh.clone();
                 let size = mesh.bounds.size();
                 let name = file_name(&absolute);
@@ -536,7 +564,7 @@ impl eframe::App for CadViewerApp {
             self.shading = !self.shading;
         }
         if toggle_grid {
-            self.show_grid = !self.show_grid;
+            self.grid.toggle();
         }
         if toggle_flip {
             self.flipped = !self.flipped;
@@ -614,7 +642,7 @@ impl eframe::App for CadViewerApp {
                 ui.menu_button("View", |ui| {
                     ui.checkbox(&mut self.wireframe, "Wireframe");
                     ui.checkbox(&mut self.shading, "Shading");
-                    ui.checkbox(&mut self.show_grid, "Show grid");
+                    ui.checkbox(self.grid.shown(), "Show grid");
                     ui.checkbox(&mut self.flipped, "Flip upside down");
                     ui.checkbox(&mut self.camera.orthographic, "Orthographic projection");
                     ui.separator();
@@ -677,11 +705,11 @@ impl eframe::App for CadViewerApp {
                     self.shading = !self.shading;
                 }
                 if ui
-                    .selectable_label(self.show_grid, "Grid")
+                    .selectable_label(*self.grid.shown(), "Grid")
                     .on_hover_text("Toggle ground grid (G)")
                     .clicked()
                 {
-                    self.show_grid = !self.show_grid;
+                    self.grid.toggle();
                 }
                 if ui
                     .selectable_label(self.flipped, "Flip")
@@ -741,6 +769,7 @@ impl eframe::App for CadViewerApp {
 
             let mesh = document.loaded.mesh.clone();
             let bounds = mesh.bounds;
+            let light = mesh.background.is_some_and(render::is_light);
             let available = ui.available_size();
             let (rect, response) = ui.allocate_exact_size(available, egui::Sense::click_and_drag());
             let aspect = rect.width().max(1.0) / rect.height().max(1.0);
@@ -786,7 +815,7 @@ impl eframe::App for CadViewerApp {
                 wireframe: self.wireframe,
                 shading: self.shading,
                 flipped: self.flipped,
-                show_grid: self.show_grid,
+                show_grid: *self.grid.shown(),
             };
             let renderer = Arc::clone(&self.renderer);
             let callback = egui::PaintCallback {
@@ -810,7 +839,11 @@ impl eframe::App for CadViewerApp {
                     egui::Align2::CENTER_CENTER,
                     "Drop to open",
                     egui::FontId::proportional(24.0),
-                    egui::Color32::WHITE,
+                    if light {
+                        egui::Color32::BLACK
+                    } else {
+                        egui::Color32::WHITE
+                    },
                 );
             }
         });
@@ -861,7 +894,6 @@ impl eframe::App for CadViewerApp {
                         ui.label("3DM - Rhinoceros 3D (Robert McNeel & Associates)");
                         ui.label("AMF - ASTM International");
                         ui.label("BREP - Open CASCADE");
-                        ui.label("CGM - ISO (Computer Graphics Metafile)");
                         ui.label("DAE - Khronos Group");
                         ui.label("DWG - Autodesk AutoCAD");
                         ui.label("DXF - Autodesk");
@@ -885,6 +917,9 @@ impl eframe::App for CadViewerApp {
                         ui.label("VRML - Web3D Consortium");
                         ui.label("X3D - Web3D Consortium");
                         ui.label("X_T - Siemens Parasolid");
+                        ui.add_space(8.0);
+                        ui.label("Vector graphics:");
+                        ui.label("CGM - ISO (Computer Graphics Metafile)");
                         ui.add_space(8.0);
                         ui.label("App is written by OpenCode and Claude, driven by Piotr");
                         ui.add_space(12.0);
@@ -956,7 +991,7 @@ impl eframe::App for CadViewerApp {
         );
         storage.set_string(WIREFRAME_KEY, self.wireframe.to_string());
         storage.set_string(SHADING_KEY, self.shading.to_string());
-        storage.set_string(SHOW_GRID_KEY, self.show_grid.to_string());
+        storage.set_string(SHOW_GRID_KEY, self.grid.saved.to_string());
         storage.set_string(ORTHOGRAPHIC_KEY, self.camera.orthographic.to_string());
     }
 
@@ -1146,6 +1181,29 @@ fn decode_os_string(value: &str) -> Option<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hides_the_grid_of_graphics() {
+        for saved in [true, false] {
+            let mut grid = Grid {
+                saved,
+                graphics: None,
+            };
+            grid.open(false, false);
+            assert_eq!(*grid.shown(), saved);
+            grid.open(true, false);
+            assert!(!*grid.shown());
+            // Changes only last until another file is opened.
+            grid.toggle();
+            grid.open(true, true);
+            assert!(*grid.shown());
+            assert_eq!(grid.saved, saved);
+            grid.open(true, false);
+            assert!(!*grid.shown());
+            grid.open(false, false);
+            assert_eq!(*grid.shown(), saved);
+        }
+    }
 
     #[test]
     fn loads_files_in_the_background() {

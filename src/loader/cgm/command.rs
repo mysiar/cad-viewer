@@ -25,6 +25,8 @@ pub struct Precision {
     pub coordinate_integer: usize,
     pub coordinate_real: Real,
     pub real_coordinates: bool,
+    pub color: usize,
+    pub color_index: usize,
 }
 
 impl Default for Precision {
@@ -37,6 +39,8 @@ impl Default for Precision {
             coordinate_integer: 2,
             coordinate_real: Real::Fixed32,
             real_coordinates: false,
+            color: 1,
+            color_index: 1,
         }
     }
 }
@@ -98,6 +102,29 @@ impl<'a> Params<'a> {
 
     pub fn name(&mut self) -> Option<i64> {
         self.signed(|precision| precision.name)
+    }
+
+    fn unsigned(&mut self, size: impl Fn(&Precision) -> usize) -> Option<u32> {
+        match &mut self.0 {
+            Source::Text(_) => self.number().map(|value| value as u32),
+            Source::Binary(data, precision) => {
+                let bytes = take(data, size(precision))?;
+                Some(
+                    bytes
+                        .iter()
+                        .fold(0, |value, byte| value << 8 | u32::from(*byte)),
+                )
+            }
+        }
+    }
+
+    pub fn color_index(&mut self) -> Option<u32> {
+        self.unsigned(|precision| precision.color_index)
+    }
+
+    /// One of the numbers that a colour consists of.
+    pub fn color_component(&mut self) -> Option<f64> {
+        self.unsigned(|precision| precision.color).map(f64::from)
     }
 
     /// The position of a word in a list of choices.
@@ -275,8 +302,14 @@ pub fn code(name: &str) -> Option<(Code, bool)> {
         "ENDPROTREGION" => (0, 14),
         "BEGCOMPOTEXTPATH" => (0, 17),
         "ENDCOMPOTEXTPATH" => (0, 18),
+        "COLRVALUEEXT" => (1, 10),
+        "COLRMODEL" => (1, 19),
         "SCALEMODE" => (2, 1),
+        "COLRMODE" => (2, 2),
+        "LINEWIDTHMODE" => (2, 3),
+        "EDGEWIDTHMODE" => (2, 5),
         "VDCEXT" => (2, 6),
+        "BACKCOLR" => (2, 7),
         "CLIPRECT" => (3, 5),
         "CLIP" => (3, 6),
         "NEWREGION" => (3, 10),
@@ -303,8 +336,14 @@ pub fn code(name: &str) -> Option<(Code, bool)> {
         "NUB" => (4, 24),
         "NURB" => (4, 25),
         "POLYBEZIER" => (4, 26),
+        "LINEWIDTH" => (5, 3),
+        "LINECOLR" => (5, 4),
         "INTSTYLE" => (5, 22),
+        "FILLCOLR" => (5, 23),
+        "EDGEWIDTH" => (5, 28),
+        "EDGECOLR" => (5, 29),
         "EDGEVIS" => (5, 30),
+        "COLRTABLE" => (5, 34),
         "COPYSEG" => (8, 1),
         _ => {
             return Some((

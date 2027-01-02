@@ -597,7 +597,14 @@ def cgm():
     name(0, 3, b"Two views")
     command(2, 1, "hf", 1, 0.01)  # Metric
     command(2, 6, "4h", 0, 0, 9000, 4000)
+    command(2, 5, "h", 0)  # Absolute width of edges
     command(0, 4)
+    colors = (0, 0, 0), (150, 180, 210), (255, 255, 255), (200, 30, 30), (90, 90, 90)
+    command(5, 34, "B15B", 1, *(part for color in colors for part in color))
+    command(5, 22, "h", 1)  # Solid
+    command(5, 23, "B", 2)
+    command(5, 28, "h", 40)
+    command(5, 30, "h", 1)  # Visible edges
     # From above: a plate with round ends, two holes, and a slot.
     command(0, 8)
     draw(1, 20, 0, 40, 0)
@@ -605,17 +612,21 @@ def cgm():
     draw(1, 40, 40, 20, 40)
     draw(15, 20, 20, 0, 1, 0, -1, 20)
     command(0, 9)
+    command(5, 23, "B", 3)
     draw(12, 12, 20, 5)
     draw(12, 48, 20, 5)
     draw(11, 25, 16, 35, 24)
     # From the side, with a rib that has a curved edge.
+    command(5, 23, "B", 2)
     draw(7, 70, 0, 76, 0, 76, 40, 70, 40)
     command(4, 26, "9h", 1, *(100 * v for v in (76, 10, 78, 18, 82, 20, 90, 20)))
     draw(1, 90, 20, 90, 26, 76, 26)
     # Hidden edges of the holes, and centre lines.
     command(5, 2, "h", 2)
+    command(5, 4, "B", 5)
     draw(2, 70, 15, 76, 15, 70, 25, 76, 25)
     command(5, 2, "h", 4)
+    command(5, 4, "B", 4)
     draw(2, 5, 20, 19, 20, 41, 20, 55, 20, 12, 13, 12, 27, 48, 13, 48, 27)
     command(0, 5)
     command(0, 2)

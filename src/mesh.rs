@@ -29,12 +29,33 @@ impl Bounds {
     }
 }
 
+pub type Rgb = [u8; 3];
+
+/// How a vertex of a coloured drawing looks.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct Paint {
+    /// The last value is not used.
+    pub color: [u8; 4],
+    /// Higher layers cover lower ones. Between 0 (the grid) and 1.
+    pub layer: f32,
+}
+
+/// The colours of a flat drawing.
+#[derive(Debug)]
+pub struct Painting {
+    pub background: Rgb,
+    /// One for each vertex.
+    pub paints: Vec<Paint>,
+}
+
 #[derive(Debug, Default)]
 pub struct RawMesh {
     pub vertices: Vec<Vec3>,
     pub triangles: Vec<[u32; 3]>,
     /// Wireframe geometry such as 2D drawing entities.
     pub lines: Vec<[u32; 2]>,
+    pub painting: Option<Painting>,
 }
 
 impl RawMesh {
@@ -160,6 +181,10 @@ pub struct RenderMesh {
     pub line_index_count: usize,
     pub grid_index_count: usize,
     pub bounds: Bounds,
+    /// One for each vertex of a coloured drawing, otherwise empty.
+    pub paints: Vec<Paint>,
+    /// Only set for coloured drawings.
+    pub background: Option<Rgb>,
 }
 
 impl RenderMesh {
@@ -196,7 +221,17 @@ impl RenderMesh {
             return Err("The file does not contain any valid mesh geometry.".to_owned());
         }
 
-        let (mut vertices, corners) = shade_corners(&raw);
+        let painted = raw.painting.is_some();
+        let (mut vertices, corners) = if painted {
+            // Without light, the vertices can stay the same.
+            let vertices = raw.vertices.iter().map(|point| Vertex {
+                position: point.to_array(),
+                normal: [0.0, 0.0, 1.0],
+            });
+            (vertices.collect(), raw.triangles.clone())
+        } else {
+            shade_corners(&raw)
+        };
         let triangle_count = raw.triangles.len();
         let mut indices = Vec::with_capacity(triangle_count * 9 + 128);
         for triangle in &corners {
@@ -215,6 +250,10 @@ impl RenderMesh {
         let mesh_edge_index_count = triangle_count * 6;
         let mut line_vertices = HashMap::new();
         for &index in raw.lines.iter().flatten() {
+            if painted {
+                indices.push(index);
+                continue;
+            }
             indices.push(*line_vertices.entry(index).or_insert_with(|| {
                 vertices.push(Vertex {
                     position: raw.vertices[index as usize].to_array(),
@@ -227,6 +266,13 @@ impl RenderMesh {
         let grid_start = indices.len();
         indices.extend(build_grid(bounds_min, bounds_max, &mut vertices));
         let grid_index_count = indices.len() - grid_start;
+        let (paints, background) = match raw.painting {
+            Some(mut painting) => {
+                painting.paints.resize(vertices.len(), Paint::default());
+                (painting.paints, Some(painting.background))
+            }
+            None => (Vec::new(), None),
+        };
 
         let bounds = Bounds {
             min: bounds_min,
@@ -243,6 +289,8 @@ impl RenderMesh {
             line_index_count,
             grid_index_count,
             bounds,
+            paints,
+            background,
         })
     }
 
@@ -265,7 +313,8 @@ impl RenderMesh {
     /// Whether this is a 2D drawing, which is best viewed from above.
     pub fn is_flat_drawing(&self) -> bool {
         let size = self.bounds.size();
-        self.model_triangle_count == 0 && size.z <= size.x.max(size.y) * 1.0e-3
+        self.background.is_some()
+            || self.model_triangle_count == 0 && size.z <= size.x.max(size.y) * 1.0e-3
     }
 }
 
@@ -437,7 +486,7 @@ mod tests {
                 Vec3::new(0.0, 1.0, 0.0),
             ],
             triangles: vec![[0, 1, 2]],
-            lines: Vec::new(),
+            ..Default::default()
         };
         let mesh = RenderMesh::from_raw(1, raw).unwrap();
         assert_eq!(mesh.model_triangle_count, 1);
@@ -524,6 +573,32 @@ mod tests {
         assert_eq!(&mesh.indices[..4], &[0, 1, 1, 2]);
         assert_eq!(mesh.grid_index_start(), 4);
         assert!(mesh.is_flat_drawing());
+    }
+
+    #[test]
+    fn keeps_the_paint_of_drawings() {
+        let paint = |red, layer| Paint {
+            color: [red, 0, 0, 255],
+            layer,
+        };
+        let paints = vec![paint(1, 0.5), paint(2, 0.5), paint(3, 0.5)];
+        let raw = RawMesh {
+            vertices: vec![Vec3::ZERO, Vec3::X, Vec3::Y],
+            triangles: vec![[0, 1, 2]],
+            lines: vec![[2, 0]],
+            painting: Some(Painting {
+                background: [9, 8, 7],
+                paints: paints.clone(),
+            }),
+        };
+        let mesh = RenderMesh::from_raw(1, raw).unwrap();
+        assert!(mesh.is_flat_drawing());
+        assert_eq!(mesh.background, Some([9, 8, 7]));
+        assert_eq!(mesh.indices[mesh.line_index_start()..][..2], [2, 0]);
+        // The grid is behind everything.
+        assert_eq!(mesh.paints.len(), mesh.vertices.len());
+        assert_eq!(mesh.paints[..3], paints);
+        assert!(mesh.paints[3..].iter().all(|paint| paint.layer == 0.0));
     }
 
     #[test]

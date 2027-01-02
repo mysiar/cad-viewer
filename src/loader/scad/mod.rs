@@ -2,7 +2,7 @@
 //! resulting shapes are calculated.
 
 mod functions;
-mod shape;
+pub(super) mod shape;
 mod solid;
 mod syntax;
 mod value;

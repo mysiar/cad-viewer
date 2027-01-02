@@ -9,7 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Computer Graphics Metafile (`.cgm`) loading in the binary and the clear text encoding: lines, curves, outlines of filled shapes, segments, and files with several pictures
+- Computer Graphics Metafile (`.cgm`) loading in the binary and the clear text encoding: lines, curves, filled shapes, segments, and files with several pictures
+- Colours and line widths of CGM drawings, on the background of the file or on white if it has none
+- CGM drawings open without the grid; the grid setting for models is kept
+- CAD and 3D models are listed separately from vector graphics in the README and the About dialog
 - File dialog filter, About dialog entry, and Linux file type for the format
 - CGM sample with tests
 

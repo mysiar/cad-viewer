@@ -1,15 +1,20 @@
 //! Loader for Computer Graphics Metafiles (CGM, ISO/IEC 8632) in the binary and
 //! the clear text encoding.
 //!
-//! The viewer has one colour and no stacking order, so that filled shapes would
-//! hide each other. Their outlines are shown instead.
+//! Shapes cover the ones before them. Hatched and patterned shapes are shown as
+//! outlines.
 
 mod command;
+mod paint;
 
-use super::drawing::{spline_points, Output};
-use crate::mesh::RawMesh;
+use super::drawing::spline_points;
+use super::scad::shape as region;
+use crate::mesh::{RawMesh, Rgb};
+use crate::render::is_light;
 use command::{Code, Params, Precision, Real, Token};
-use glam::{DAffine2, DAffine3, DMat2, DVec2, DVec3, DVec4};
+use glam::{DAffine2, DMat2, DVec2, DVec4};
+use i_overlay::core::overlay_rule::OverlayRule;
+use paint::{Painter, Shape};
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
@@ -18,12 +23,39 @@ const CURVE_STEPS: u32 = 16;
 const MAX_POINTS: usize = 10_000_000;
 /// The space between several pictures, relative to their size.
 const GAP: f64 = 0.1;
+/// The width of normal lines, relative to the size of the picture. Lines up to
+/// this width are always as thin as possible.
+const LINE_WIDTH: f64 = 0.001;
+const WHITE: Rgb = [255; 3];
+const BLACK: Rgb = [0; 3];
 const TOO_COMPLEX: &str = "The CGM file is too complex to display.";
 
 type Line = Vec<DVec2>;
 
+#[derive(Clone, Copy)]
+enum Color {
+    Index(u32),
+    Direct(Rgb),
+}
+
+#[derive(Clone, Copy)]
+struct Pen {
+    color: Color,
+    /// How the width is meant, and its value.
+    width: (usize, f64),
+}
+
+impl Default for Pen {
+    fn default() -> Self {
+        Self {
+            color: Color::Index(1),
+            width: (1, 1.0),
+        }
+    }
+}
+
 /// Settings that go back to their defaults for each picture.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct State {
     precision: Precision,
     /// Millimetres for each unit, if the file tells it.
@@ -32,15 +64,144 @@ struct State {
     mirrored: [bool; 2],
     clip: Option<[DVec2; 2]>,
     clip_off: bool,
-    /// Filled shapes that are empty are only visible if their edges are.
-    empty: bool,
+    /// The longer side of the picture.
+    size: f64,
+    /// Colours are direct values instead of positions in the table.
+    direct: bool,
+    /// 1 is RGB, and 4 is CMYK.
+    color_model: i64,
+    /// The lowest and highest value of each part of a colour.
+    color_range: [[f64; 4]; 2],
+    /// The first one is the background.
+    colors: HashMap<u32, Rgb>,
+    /// How the widths of lines and edges are meant.
+    width_modes: [usize; 2],
+    line: Pen,
+    edge: Pen,
     edges: bool,
+    fill: Color,
+    /// The position in `STYLES`.
+    style: usize,
+}
+
+const STYLES: [&str; 5] = ["HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"];
+const SOLID: usize = 1;
+const EMPTY: usize = 4;
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            precision: Precision::default(),
+            scale: None,
+            mirrored: [false; 2],
+            clip: None,
+            clip_off: false,
+            size: 32767.0,
+            direct: false,
+            color_model: 1,
+            color_range: [[0.0; 4], [255.0; 4]],
+            colors: HashMap::new(),
+            width_modes: [1; 2],
+            line: Pen::default(),
+            edge: Pen::default(),
+            edges: false,
+            fill: Color::Index(1),
+            style: 0,
+        }
+    }
+}
+
+impl State {
+    fn color(&self, params: &mut Params<'_>) -> Option<Color> {
+        if self.direct {
+            self.direct_color(params).map(Color::Direct)
+        } else {
+            params.color_index().map(Color::Index)
+        }
+    }
+
+    /// The number of values in a colour.
+    fn color_parts(&self) -> usize {
+        if self.color_model == 4 {
+            4
+        } else {
+            3
+        }
+    }
+
+    fn direct_color(&self, params: &mut Params<'_>) -> Option<Rgb> {
+        let mut parts = [0.0; 4];
+        let [low, high] = self.color_range;
+        for index in 0..self.color_parts() {
+            let value = (params.color_component()? - low[index]) / (high[index] - low[index]);
+            parts[index] = if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+        }
+        let [a, b, c, black] = parts;
+        let rgb = match self.color_model {
+            // These don't depend on a device, and are not supported.
+            2 | 3 => return None,
+            4 => [a, b, c].map(|ink| (1.0 - ink) * (1.0 - black)),
+            _ => [a, b, c],
+        };
+        Some(rgb.map(|value| (value * 255.0).round() as u8))
+    }
+
+    fn background(&self) -> Rgb {
+        self.colors.get(&0).copied().unwrap_or(WHITE)
+    }
+
+    fn rgb(&self, color: Color) -> Rgb {
+        let index = match color {
+            Color::Direct(rgb) => return rgb,
+            Color::Index(index) => index,
+        };
+        // Files should define their colours, but these are common otherwise.
+        let common = || match index {
+            0 => self.background(),
+            2 => [255, 0, 0],
+            3 => [0, 255, 0],
+            4 => [0, 0, 255],
+            5 => [255, 255, 0],
+            6 => [255, 0, 255],
+            7 => [0, 255, 255],
+            _ if is_light(self.background()) => BLACK,
+            _ => WHITE,
+        };
+        self.colors.get(&index).copied().unwrap_or_else(common)
+    }
+
+    /// The colour and width of a pen. Lines without a width are thin.
+    fn ink(&self, pen: Pen) -> (Rgb, f64) {
+        let normal = self.size * LINE_WIDTH;
+        let (mode, value) = pen.width;
+        let width = match mode {
+            0 => value,
+            2 => value * self.size,
+            3 => value / self.scale.unwrap_or(1.0),
+            _ => value * normal,
+        };
+        let width = if width > normal { width } else { 0.0 };
+        (self.rgb(pen.color), width)
+    }
 }
 
 #[derive(Default)]
 struct Picture {
-    lines: Vec<Line>,
+    shapes: Vec<Shape>,
     transform: DAffine2,
+    background: Option<Rgb>,
+}
+
+/// A filled shape whose outline consists of several commands.
+#[derive(Default)]
+struct Figure {
+    outlines: Vec<Line>,
+    /// The outline that is not finished yet.
+    line: Line,
 }
 
 #[derive(Default)]
@@ -50,10 +211,9 @@ struct Reader {
     defaults: Option<State>,
     pictures: Vec<Picture>,
     points: usize,
-    segments: HashMap<i64, Vec<Line>>,
-    segment: Option<(i64, Vec<Line>)>,
-    /// The current outline of a figure, which consists of several lines.
-    figure: Option<Line>,
+    segments: HashMap<i64, Vec<Shape>>,
+    segment: Option<(i64, Vec<Shape>)>,
+    figure: Option<Figure>,
     /// Inside something that only affects how other things are shown.
     ignored: bool,
     /// Something with a name and points that can't be shown.
@@ -129,12 +289,14 @@ impl Reader {
                 self.segment = params.name().map(|name| (name, Vec::new()));
             }
             (0, 7) => self.end_segment(),
-            (0, 8) => self.figure = Some(Vec::new()),
+            (0, 8) => self.figure = Some(Figure::default()),
             (0, 9) => {
-                self.end_region()?;
-                self.figure = None;
+                self.end_outline();
+                if let Some(figure) = self.figure.take() {
+                    self.area(&figure.outlines, &figure.outlines)?;
+                }
             }
-            (3, 10) => self.end_region()?,
+            (3, 10) => self.end_outline(),
             (0, 13 | 17) => self.ignored = true,
             (0, 14 | 18) => self.ignored = false,
             (8, 1) => return self.copy_segment(&mut params),
@@ -151,7 +313,7 @@ impl Reader {
 
     fn set(&mut self, code: Code, params: &mut Params<'_>) -> Option<()> {
         let state = &mut self.state;
-        if params.is_text() && matches!(code, (1, _) | (3, 1 | 2)) {
+        if params.is_text() && matches!(code, (1, 0..=9 | 11..=18) | (3, 1 | 2)) {
             return None;
         }
         let size = |params: &mut Params<'_>| {
@@ -173,15 +335,37 @@ impl Reader {
             (1, 4) => state.precision.integer = size(params)?,
             (1, 5) => state.precision.real = real(params)?,
             (1, 6) => state.precision.index = size(params)?,
+            (1, 7) => state.precision.color = size(params)?,
+            (1, 8) => state.precision.color_index = size(params)?,
+            (1, 10) => {
+                let mut range = state.color_range;
+                for values in &mut range {
+                    for value in &mut values[..state.color_parts()] {
+                        *value = params.color_component()?;
+                    }
+                }
+                state.color_range = range;
+            }
+            (1, 19) => state.color_model = params.index()?,
             (1, 16) => state.precision.name = size(params)?,
             (2, 1) => {
                 let metric = params.choice(&["ABSTRACT", "METRIC"])? == 1;
                 let scale = params.last_float()?;
                 state.scale = (metric && scale > 0.0 && scale.is_finite()).then_some(scale);
             }
+            (2, 2) => state.direct = params.choice(&["INDEXED", "DIRECT"])? == 1,
+            (2, 3 | 5) => {
+                let modes = ["ABS", "SCALED", "FRACTIONAL", "MM"];
+                state.width_modes[usize::from(code.1 == 5)] = params.choice(&modes)?;
+            }
+            (2, 7) => {
+                let color = state.direct_color(params)?;
+                state.colors.insert(0, color);
+            }
             (2, 6) => {
                 let (first, second) = (params.point()?, params.point()?);
                 state.mirrored = [second.x < first.x, second.y < first.y];
+                state.size = (second - first).abs().max_element();
             }
             (3, 1) => state.precision.coordinate_integer = size(params)?,
             (3, 2) => state.precision.coordinate_real = real(params)?,
@@ -191,8 +375,32 @@ impl Reader {
             }
             (3, 6) => state.clip_off = params.choice(&["OFF", "ON"])? == 0,
             (5, 22) => {
-                let styles = ["HOLLOW", "SOLID", "PAT", "HATCH", "EMPTY"];
-                state.empty = params.choice(&styles) == Some(4);
+                state.style = params.choice(&STYLES).unwrap_or_default();
+            }
+            (5, 3 | 28) => {
+                let mode = state.width_modes[usize::from(code.1 == 28)];
+                // Only absolute widths are in the units of the picture.
+                let value = if mode == 0 {
+                    params.coordinate()?
+                } else {
+                    params.real()?
+                };
+                let pen = if code.1 == 3 {
+                    &mut state.line
+                } else {
+                    &mut state.edge
+                };
+                pen.width = (mode, value);
+            }
+            (5, 4) => state.line.color = state.color(params)?,
+            (5, 23) => state.fill = state.color(params)?,
+            (5, 29) => state.edge.color = state.color(params)?,
+            (5, 34) => {
+                let first = params.color_index()?;
+                for index in first..=u32::MAX {
+                    let color = state.direct_color(params)?;
+                    state.colors.insert(index, color);
+                }
             }
             (5, 30) => state.edges = params.choice(&["OFF", "ON"])? == 1,
             _ => {}
@@ -237,103 +445,177 @@ impl Reader {
     }
 
     /// Polygons where each point tells if its edge is visible, and if it is the
-    /// last one of a polygon.
+    /// last one of a polygon. They cut holes in each other.
     fn polygon_set(&mut self, params: &mut Params<'_>) -> Result<(), String> {
         let flags = ["INVIS", "VIS", "CLOSEINVIS", "CLOSEVIS"];
-        let mut polygon = Vec::new();
-        while let (Some(point), Some(flag)) = (params.point(), params.choice(&flags)) {
-            polygon.push(point);
-            if flag >= 2 {
-                self.closed(std::mem::take(&mut polygon))?;
+        let mut outlines: Vec<Line> = Vec::new();
+        let mut edges: Vec<Line> = Vec::new();
+        let mut polygon: Vec<(DVec2, bool)> = Vec::new();
+        loop {
+            let point = params.point().zip(params.choice(&flags));
+            if let Some((point, flag)) = point {
+                polygon.push((point, flag % 2 == 1));
+                if flag < 2 {
+                    continue;
+                }
+            }
+            let next = polygon.iter().cycle().skip(1);
+            for ((start, visible), (end, _)) in polygon.iter().zip(next) {
+                match edges.last_mut() {
+                    _ if !visible => {}
+                    Some(edge) if edge.last() == Some(start) => edge.push(*end),
+                    _ => edges.push(vec![*start, *end]),
+                }
+            }
+            outlines.push(polygon.drain(..).map(|(point, _)| point).collect());
+            if point.is_none() {
+                break;
             }
         }
-        self.closed(polygon)
+        outlines.iter_mut().for_each(close);
+        if let Some(figure) = &mut self.figure {
+            figure.outlines.extend(outlines);
+            return Ok(());
+        }
+        self.area(&outlines, &edges)
     }
 
     fn open(&mut self, line: Line) -> Result<(), String> {
         let Some(figure) = &mut self.figure else {
-            return self.add(line);
+            let ink = self.state.ink(self.state.line);
+            return self.line(&line, ink);
         };
         // The lines of a figure are connected with each other.
-        self.points += line.len();
-        figure.extend(line);
+        figure.line.extend(&line);
+        self.count(line.len())
+    }
+
+    fn closed(&mut self, mut line: Line) -> Result<(), String> {
+        close(&mut line);
+        self.end_outline();
+        if let Some(figure) = &mut self.figure {
+            let points = line.len();
+            figure.outlines.push(line);
+            return self.count(points);
+        }
+        let outlines = [line];
+        self.area(&outlines, &outlines)
+    }
+
+    /// Closes the current outline of a figure.
+    fn end_outline(&mut self) {
+        if let Some(figure) = &mut self.figure {
+            let mut line = std::mem::take(&mut figure.line);
+            if !line.is_empty() {
+                close(&mut line);
+                figure.outlines.push(line);
+            }
+        }
+    }
+
+    fn count(&mut self, points: usize) -> Result<(), String> {
+        self.points += points;
         if self.points > MAX_POINTS {
             return Err(TOO_COMPLEX.to_owned());
         }
         Ok(())
     }
 
-    fn closed(&mut self, mut line: Line) -> Result<(), String> {
-        self.end_region()?;
-        line.extend(line.first().copied());
-        if self.state.empty && !self.state.edges {
-            return Ok(());
-        }
-        self.add(line)
+    fn clip(&self) -> Option<[DVec2; 2]> {
+        self.state.clip.filter(|_| !self.state.clip_off)
     }
 
-    /// Closes the current outline of a figure.
-    fn end_region(&mut self) -> Result<(), String> {
-        match &mut self.figure {
-            Some(figure) if !figure.is_empty() => {
-                let line = std::mem::take(figure);
-                self.closed(line)
+    /// Adds a shape with the current style.
+    fn area(&mut self, outlines: &[Line], edges: &[Line]) -> Result<(), String> {
+        let color = self.state.rgb(self.state.fill);
+        match self.state.style {
+            SOLID if !self.ignored => {
+                let points = filled(outlines, self.clip());
+                self.add(Shape {
+                    color,
+                    width: None,
+                    points,
+                })?;
             }
-            _ => Ok(()),
+            SOLID | EMPTY => {}
+            _ => outlines
+                .iter()
+                .try_for_each(|line| self.line(line, (color, 0.0)))?,
         }
+        if self.state.edges {
+            let ink = self.state.ink(self.state.edge);
+            edges.iter().try_for_each(|line| self.line(line, ink))?;
+        }
+        Ok(())
     }
 
-    fn add(&mut self, line: Line) -> Result<(), String> {
+    fn line(&mut self, line: &[DVec2], (color, width): (Rgb, f64)) -> Result<(), String> {
         if self.ignored || line.len() < 2 {
             return Ok(());
         }
-        let parts = match self.state.clip {
-            Some(area) if !self.state.clip_off => clipped(&line, area),
-            _ => vec![line],
+        let parts = match self.clip() {
+            Some(area) => clipped(line, area),
+            None => vec![line.to_vec()],
         };
-        self.points += parts.iter().map(Vec::len).sum::<usize>();
-        if self.points > MAX_POINTS {
-            return Err(TOO_COMPLEX.to_owned());
-        }
-        if let Some((_, lines)) = &mut self.segment {
-            lines.extend(parts);
+        parts.into_iter().try_for_each(|points| {
+            self.add(Shape {
+                color,
+                width: Some(width),
+                points,
+            })
+        })
+    }
+
+    fn add(&mut self, shape: Shape) -> Result<(), String> {
+        self.count(shape.points.len())?;
+        if let Some((_, shapes)) = &mut self.segment {
+            shapes.push(shape);
         } else if let Some(picture) = self.pictures.last_mut() {
-            picture.lines.extend(parts);
+            picture.shapes.push(shape);
         }
         Ok(())
     }
 
     /// Segments of a picture are visible. The others only are if they're copied.
     fn end_segment(&mut self) {
-        if let Some((name, lines)) = self.segment.take() {
+        if let Some((name, shapes)) = self.segment.take() {
             if let Some(picture) = self.pictures.last_mut() {
-                picture.lines.extend(lines.iter().cloned());
-                self.points += lines.iter().map(Vec::len).sum::<usize>();
+                picture.shapes.extend(shapes.iter().cloned());
+                self.points += shapes.iter().map(|shape| shape.points.len()).sum::<usize>();
             }
-            self.segments.insert(name, lines);
+            self.segments.insert(name, shapes);
         }
     }
 
     fn copy_segment(&mut self, params: &mut Params<'_>) -> Result<(), String> {
-        let lines = params.name().and_then(|name| self.segments.get(&name));
+        let shapes = params.name().and_then(|name| self.segments.get(&name));
         let mut row = || Some(DVec2::new(params.real()?, params.real()?));
-        let (Some(lines), Some(x), Some(y)) = (lines, row(), row()) else {
+        let (Some(shapes), Some(x), Some(y)) = (shapes, row(), row()) else {
             return Ok(());
         };
         let Some(offset) = params.point() else {
             return Ok(());
         };
-        if self.points + lines.iter().map(Vec::len).sum::<usize>() > MAX_POINTS {
+        if self.points + shapes.iter().map(|s| s.points.len()).sum::<usize>() > MAX_POINTS {
             return Err(TOO_COMPLEX.to_owned());
         }
+        if self.ignored {
+            return Ok(());
+        }
         let transform = DAffine2::from_mat2_translation(DMat2::from_cols(x, y).transpose(), offset);
-        let copy = |line: &Line| {
-            line.iter()
-                .map(|p| transform.transform_point2(*p))
-                .collect()
-        };
-        let lines: Vec<Line> = lines.iter().map(copy).collect();
-        lines.into_iter().try_for_each(|line| self.add(line))
+        let mut shapes = shapes.clone();
+        if let Some(area) = self.clip() {
+            shapes = shapes
+                .into_iter()
+                .flat_map(|mut shape| {
+                    shape.transform(&transform);
+                    shape.clipped(area)
+                })
+                .collect();
+        } else {
+            shapes.iter_mut().for_each(|s| s.transform(&transform));
+        }
+        shapes.into_iter().try_for_each(|shape| self.add(shape))
     }
 
     /// Stores the size and the directions of a picture at its end.
@@ -342,6 +624,7 @@ impl Reader {
         let axis = |mirrored| if mirrored { -scale } else { scale };
         if let Some(picture) = self.pictures.last_mut() {
             picture.transform = DAffine2::from_scale(self.state.mirrored.map(axis).into());
+            picture.background = Some(self.state.background());
         }
     }
 
@@ -349,18 +632,21 @@ impl Reader {
         // The end of the file can be missing.
         self.end_segment();
         self.place();
-        let mut pictures: Vec<(Vec<Line>, [DVec2; 2])> = Vec::new();
+        let mut pictures: Vec<(Vec<Shape>, [DVec2; 2], Rgb)> = Vec::new();
         for picture in self.pictures {
-            let mut lines = picture.lines;
-            for point in lines.iter_mut().flatten() {
-                *point = picture.transform.transform_point2(*point);
+            let mut shapes = picture.shapes;
+            for shape in &mut shapes {
+                shape.transform(&picture.transform);
             }
-            let valid = |point: &DVec2| point.is_finite();
-            let points = || lines.iter().flatten().copied().filter(valid);
+            let points = || {
+                let points = shapes.iter().flat_map(|shape| &shape.points).copied();
+                points.filter(|point| point.is_finite())
+            };
             if let (Some(min), Some(max)) =
                 (points().reduce(DVec2::min), points().reduce(DVec2::max))
             {
-                pictures.push((lines, [min, max]));
+                let background = picture.background.unwrap_or(WHITE);
+                pictures.push((shapes, [min, max], background));
             }
         }
 
@@ -369,23 +655,37 @@ impl Reader {
         let columns = (count as f64).sqrt().ceil() as usize;
         let cell = pictures
             .iter()
-            .fold(DVec2::ZERO, |size, (_, [min, max])| size.max(*max - *min));
-        let cell = cell + cell.max_element() * GAP;
-        let mut output = Output::default();
-        for (index, (lines, [min, _])) in pictures.into_iter().enumerate() {
+            .fold(DVec2::ZERO, |size, (_, [min, max], _)| {
+                size.max(*max - *min)
+            });
+        let gap = cell.max_element() * GAP;
+        let cell = cell + gap;
+        let background = pictures.first().map_or(WHITE, |(_, _, color)| *color);
+        let mut painter = Painter::default();
+        for (index, (shapes, [min, max], color)) in pictures.into_iter().enumerate() {
             let offset = if count > 1 {
                 let (row, column) = (index / columns, index % columns);
                 DVec2::new(column as f64, -(row as f64)) * cell - min
             } else {
                 DVec2::ZERO
             };
-            let transform = DAffine3::from_translation(offset.extend(0.0));
-            for line in lines {
-                let line: Vec<DVec3> = line.iter().map(|point| point.extend(0.0)).collect();
-                output.lines(&line, &transform)?;
+            // There is only one background, so others are a part of the drawing.
+            if color != background {
+                let border = DVec2::splat(gap * 0.25);
+                let (a, c) = (min - border, max + border);
+                let (b, d) = (DVec2::new(c.x, a.y), DVec2::new(a.x, c.y));
+                let page = Shape {
+                    color,
+                    width: None,
+                    points: vec![a, b, c, a, c, d],
+                };
+                painter.draw(&page, offset)?;
+            }
+            for shape in &shapes {
+                painter.draw(shape, offset)?;
             }
         }
-        let mesh = output.welder.finish();
+        let mesh = painter.finish(background);
         if !mesh.is_empty() {
             return Ok((mesh, count));
         }
@@ -396,6 +696,30 @@ impl Reader {
         }
         .to_owned())
     }
+}
+
+fn close(line: &mut Line) {
+    line.extend(line.first().copied());
+}
+
+/// The triangles of a shape whose outlines cut holes in each other.
+fn filled(outlines: &[Line], clip: Option<[DVec2; 2]>) -> Vec<DVec2> {
+    let contours = outlines.iter().map(|line| {
+        let points = line.iter().filter(|point| point.is_finite());
+        points.map(|point| point.to_array()).collect()
+    });
+    let mut shapes = region::from_contours(contours.collect());
+    if let Some([min, max]) = clip {
+        let area = vec![
+            [min.x, min.y],
+            [max.x, min.y],
+            [max.x, max.y],
+            [min.x, max.y],
+        ];
+        shapes = region::combine(&shapes, &vec![vec![area]], OverlayRule::Intersect);
+    }
+    let triangles = shapes.iter().flat_map(|shape| region::triangulate(shape));
+    triangles.flatten().collect()
 }
 
 /// Adds up points that are relative to the previous one.
@@ -667,14 +991,130 @@ mod tests {
         }
     }
 
+    /// The colours from the lowest to the highest layer.
+    fn layers(mesh: &RawMesh) -> Vec<Rgb> {
+        let mut paints = mesh.painting.as_ref().unwrap().paints.clone();
+        assert_eq!(paints.len(), mesh.vertices.len());
+        paints.sort_by(|a, b| a.layer.total_cmp(&b.layer));
+        paints.dedup();
+        assert!(paints.iter().all(|p| p.layer > 0.0 && p.layer < 1.0));
+        let rgb = paints.iter().map(|p| [p.color[0], p.color[1], p.color[2]]);
+        rgb.collect()
+    }
+
+    fn area(mesh: &RawMesh) -> f32 {
+        let triangles = mesh.triangles.iter();
+        let points = triangles.map(|t| t.map(|index| mesh.vertices[index as usize]));
+        points
+            .map(|[a, b, c]| (b - a).cross(c - a).length() / 2.0)
+            .sum()
+    }
+
+    fn check_area(commands: &str, expected: f32) {
+        let area = area(&text(commands).unwrap().0);
+        assert!((area - expected).abs() < 1.0e-3, "{commands}: {area}");
+    }
+
+    #[test]
+    fn fills_shapes() {
+        check_area("RECT 0,0 4,4", 0.0);
+        check_area("INTSTYLE HATCH; RECT 0,0 4,4", 0.0);
+        check_area("INTSTYLE SOLID; RECT 0,0 4,4", 16.0);
+        check_area("INTSTYLE SOLID; CLIPRECT 1,1 9,3; RECT 0,0 4,4", 6.0);
+        // Holes, and outlines that cross themselves.
+        let set = "POLYGONSET 0,0 VIS 4,0 VIS 4,4 VIS 0,4 CLOSEVIS \
+            1,1 VIS 3,1 VIS 3,3 VIS 1,3 CLOSEVIS";
+        check_area(&format!("INTSTYLE SOLID; {set}"), 12.0);
+        check_area("INTSTYLE SOLID; POLYGON 0,0 2,2 2,0 0,2", 2.0);
+        let figure = "BEGFIGURE; LINE 0,0 4,0; LINE 4,4 0,4; NEWREGION; RECT 1,1 2,2; ENDFIGURE";
+        check_area(&format!("INTSTYLE SOLID; {figure}"), 15.0);
+        let segment =
+            "BEGSEG 1; RECT 0,0 2,2; ENDSEG; CLIPRECT 9,0 11,9; COPYSEG 1 1,0 0,1 10,0 NO";
+        check_area(&format!("INTSTYLE SOLID; {segment}"), 6.0);
+        // Only the visible edges of a polygon.
+        let set = "POLYGONSET 0,0 VIS 1,0 INVIS 1,1 VIS 0,1 CLOSEINVIS";
+        check(
+            &format!("INTSTYLE EMPTY; EDGEVIS ON; {set}"),
+            2,
+            [0.0, 0.0, 1.0, 1.0],
+        );
+    }
+
+    #[test]
+    fn draws_wide_lines() {
+        let width = "LINEWIDTHMODE ABS; VDCEXT 0,0 100,100; LINEWIDTH 2;";
+        check_area(&format!("{width} LINE 0,0 10,0"), 20.0);
+        // The corners overlap inside, and have a tip outside.
+        let (mesh, _) = text(&format!("{width} LINE 0,0 10,0 10,10 0,10 0,0")).unwrap();
+        assert_eq!(size(&mesh), [-1.0, -1.0, 11.0, 11.0]);
+        assert!((area(&mesh) - 84.0).abs() < 1.0e-3);
+        check_area("VDCEXT 0,0 100,100; LINEWIDTH 1; LINE 0,0 10,0", 0.0);
+        check_area("VDCEXT 0,0 100,100; LINEWIDTH 5; LINE 0,0 10,0", 5.0);
+        let metric = "SCALEMODE METRIC 0.5; LINEWIDTHMODE MM; VDCEXT 0,0 100,100";
+        check_area(&format!("{metric}; LINEWIDTH 2; LINE 0,0 10,0"), 10.0);
+    }
+
+    #[test]
+    fn reads_colors() {
+        let look = |commands: &str| {
+            let (mesh, _) = text(commands).unwrap();
+            (mesh.painting.as_ref().unwrap().background, layers(&mesh))
+        };
+        let line = "LINE 0,0 1,1";
+        assert_eq!(look(line), (WHITE, vec![BLACK]));
+        // The normal colour is visible on dark backgrounds.
+        assert_eq!(
+            look(&format!("BACKCOLR 0 0 9; {line}")),
+            ([0, 0, 9], vec![WHITE])
+        );
+        let table = "COLRTABLE 0 9 9 9 1 2 3 4 5 6";
+        assert_eq!(
+            look(&format!("LINECOLR 2; {table}; {line}; LINECOLR 1; {line}")),
+            ([9; 3], vec![[4, 5, 6], [1, 2, 3]])
+        );
+        assert_eq!(
+            look(&format!(
+                "COLRVALUEEXT 0 0 0 100 100 100; COLRMODE DIRECT; LINECOLR 100 0 20; {line}"
+            )),
+            (WHITE, vec![[255, 0, 51]])
+        );
+        assert_eq!(
+            look(&format!(
+                "COLRMODEL 4; COLRMODE DIRECT; LINECOLR 255 0 0 0; {line}"
+            )),
+            (WHITE, vec![[0, 255, 255]])
+        );
+        // Another background becomes a part of the drawing.
+        let pages = format!("{line}; ENDPIC; BEGPIC 'c'; BACKCOLR 1 2 3; BEGPICBODY; {line}");
+        assert_eq!(look(&pages), (WHITE, vec![BLACK, [1, 2, 3], WHITE]));
+    }
+
     #[test]
     fn loads_example() {
         let bytes = std::fs::read("tests/fixtures/example.cgm").unwrap();
         let (mesh, pictures) = parse(&bytes).unwrap();
         assert_eq!(pictures, 1);
-        assert!(mesh.triangles.is_empty());
+        let painting = mesh.painting.as_ref().unwrap();
+        assert_eq!(painting.background, WHITE);
+        assert_eq!(
+            layers(&mesh),
+            [
+                [150, 180, 210],
+                BLACK,
+                WHITE,
+                BLACK,
+                WHITE,
+                BLACK,
+                WHITE,
+                BLACK,
+                [150, 180, 210],
+                BLACK,
+                [90, 90, 90],
+                [200, 30, 30],
+            ]
+        );
         let size = size(&mesh);
-        for (value, expected) in size.iter().zip([0.0, 0.0, 90.0, 40.0]) {
+        for (value, expected) in size.iter().zip([-0.2, -0.2, 90.0, 40.2]) {
             assert!((value - expected).abs() < 1.0e-3, "{size:?}");
         }
         // The rest of a file that is cut off is still visible.

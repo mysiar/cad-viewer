@@ -126,6 +126,11 @@ impl ModelFormat {
             Self::Jt => "JT",
         }
     }
+
+    /// Whether this is a format for pictures instead of CAD and 3D models.
+    pub fn is_graphics(self) -> bool {
+        matches!(self, Self::Cgm)
+    }
 }
 
 pub struct LoadedModel {

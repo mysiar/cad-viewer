@@ -344,7 +344,7 @@ mod tests {
         RawMesh {
             vertices: points.map(|[x, y]| Vec3::new(x, y, 0.0)).to_vec(),
             triangles: [[0, 1, 2], [0, 2, 3]][..corners / 3].to_vec(),
-            lines: Vec::new(),
+            ..Default::default()
         }
     }
 
