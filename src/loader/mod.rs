@@ -1,6 +1,7 @@
 mod acis;
 mod amf;
 mod brep;
+mod cgm;
 mod dae;
 mod drawing;
 mod dwg;
@@ -18,6 +19,7 @@ mod jt;
 mod obj;
 mod off;
 mod ole;
+mod painter;
 mod parasolid;
 mod patch;
 mod ply;
@@ -31,6 +33,7 @@ mod sldprt;
 mod solidedge;
 mod step;
 mod stl;
+mod svg;
 mod threeds;
 mod threemf;
 mod trim;
@@ -62,6 +65,7 @@ pub enum ModelFormat {
     SldPrt,
     SolidEdge,
     Step,
+    Svg,
     Usd,
     Usdz,
     Vrml,
@@ -69,6 +73,7 @@ pub enum ModelFormat {
     ThreeDs,
     Amf,
     Brep,
+    Cgm,
     Dae,
     Dwg,
     Dxf,
@@ -102,6 +107,7 @@ impl ModelFormat {
             Self::SldPrt => "SLDPRT",
             Self::SolidEdge => "Solid Edge",
             Self::Step => "STEP",
+            Self::Svg => "SVG",
             Self::Usd => "USD",
             Self::Usdz => "USDZ",
             Self::Vrml => "VRML",
@@ -109,6 +115,7 @@ impl ModelFormat {
             Self::ThreeDs => "3DS",
             Self::Amf => "AMF",
             Self::Brep => "BREP",
+            Self::Cgm => "CGM",
             Self::Dae => "DAE",
             Self::Dwg => "DWG",
             Self::Dxf => "DXF",
@@ -122,6 +129,11 @@ impl ModelFormat {
             Self::Ipt => "IPT",
             Self::Jt => "JT",
         }
+    }
+
+    /// Whether this is a format for pictures instead of CAD and 3D models.
+    pub fn is_graphics(self) -> bool {
+        matches!(self, Self::Cgm | Self::Svg)
     }
 }
 
@@ -174,6 +186,9 @@ fn load_bytes_with_base(
     } else if lower.ends_with(".iam") {
         let (raw, objects, warning) = iam::parse(bytes, base_dir)?;
         (raw, ModelFormat::Iam, objects, warning)
+    } else if lower.ends_with(".svg") || lower.ends_with(".svgz") {
+        let (raw, warning) = svg::parse(bytes)?;
+        (raw, ModelFormat::Svg, 1, warning)
     } else if lower.ends_with(".wrl") || lower.ends_with(".wrz") {
         let (raw, warning) = vrml::parse(bytes, base_dir)?;
         (raw, ModelFormat::Vrml, 1, warning)
@@ -243,6 +258,9 @@ fn parse_model(
         (threeds::parse(bytes)?, ModelFormat::ThreeDs, 1)
     } else if lower.ends_with(".amf") {
         (amf::parse(bytes)?, ModelFormat::Amf, 1)
+    } else if lower.ends_with(".cgm") {
+        let (raw, pictures) = cgm::parse(bytes)?;
+        (raw, ModelFormat::Cgm, pictures)
     } else if lower.ends_with(".dae") {
         (dae::parse(bytes)?, ModelFormat::Dae, 1)
     } else if lower.ends_with(".dwg") {
@@ -253,7 +271,7 @@ fn parse_model(
         (fbx::parse(bytes)?, ModelFormat::Fbx, 1)
     } else {
         return Err(
-            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T file."
+            "Unsupported file format. Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, SVG, USDC, USDZ, VRML, X3D, or X_T file."
                 .to_owned(),
         );
     })
@@ -501,6 +519,7 @@ mod tests {
         for (example, names, format) in [
             ("3dm", ["a.3dm", "a.3DM"], ModelFormat::Rhino),
             ("brep", ["a.brep", "a.BRP"], ModelFormat::Brep),
+            ("cgm", ["a.cgm", "a.CGM"], ModelFormat::Cgm),
             ("f3d", ["a.f3d", "a.F3D"], ModelFormat::F3d),
             ("f3z", ["a.f3z", "a.F3Z"], ModelFormat::F3z),
             ("ply", ["a.ply", "a.PLY"], ModelFormat::Ply),
@@ -510,6 +529,7 @@ mod tests {
             ("sldprt", ["a.sldprt", "a.SLDPRT"], ModelFormat::SldPrt),
             ("par", ["a.par", "a.PSM"], ModelFormat::SolidEdge),
             ("step", ["a.step", "a.STP"], ModelFormat::Step),
+            ("svg", ["a.svg", "a.SVGZ"], ModelFormat::Svg),
             ("usdc", ["a.usdc", "a.USD"], ModelFormat::Usd),
             ("usdz", ["a.usdz", "a.USDZ"], ModelFormat::Usdz),
             ("wrl", ["a.wrl", "a.WRZ"], ModelFormat::Vrml),
@@ -521,7 +541,8 @@ mod tests {
                 let loaded = load_bytes(name, &bytes).unwrap();
                 assert_eq!(loaded.format, format);
                 assert_eq!(loaded.object_count, 1);
-                assert!(loaded.mesh.model_triangle_count > 0);
+                let mesh = &loaded.mesh;
+                assert!(mesh.model_triangle_count + mesh.line_index_count > 0);
             }
         }
     }

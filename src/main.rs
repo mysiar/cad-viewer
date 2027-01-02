@@ -197,7 +197,7 @@ impl CadViewerApp {
             loading: None,
             document: None,
             status:
-                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model to get started."
+                "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, SVG, USDC, USDZ, VRML, X3D, or X_T model to get started."
                     .to_owned(),
             recent_files,
             recent_files_limit,
@@ -253,6 +253,14 @@ impl CadViewerApp {
         self.recent_files.truncate(self.recent_files_limit);
     }
 
+    /// Vector graphics are always shown without shading, grid, and orthographic
+    /// projection. The settings are kept for the next model.
+    fn shows_graphics(&self) -> bool {
+        self.document
+            .as_ref()
+            .is_some_and(|document| document.loaded.format.is_graphics())
+    }
+
     fn reset_view(&mut self) {
         let flat_drawing = self
             .document
@@ -265,20 +273,21 @@ impl CadViewerApp {
     fn open_dialog(&mut self) {
         let mut dialog = rfd::FileDialog::new()
             .add_filter(
-                "CAD models",
+                "CAD models and graphics",
                 &[
                     "stl", "STL", "3mf", "3MF", "obj", "OBJ", "3ds", "3DS", "3dm", "3DM", "amf",
-                    "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "dae", "DAE", "dwg", "DWG",
-                    "Dwg", "dxf", "DXF", "f3d", "F3D", "f3z", "F3Z", "fbx", "FBX", "fcstd",
-                    "FCStd", "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF", "Gltf", "iam",
-                    "IAM", "Iam", "igs", "IGS", "Igs", "iges", "IGES", "Iges", "ipt", "IPT", "Ipt",
-                    "jt", "JT", "Jt", "off", "OFF", "Off", "ply", "PLY", "Ply", "sat", "SAT",
-                    "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp", "SKP", "Skp",
-                    "sldasm", "SLDASM", "SldAsm", "Sldasm", "sldprt", "SLDPRT", "SldPrt", "Sldprt",
-                    "par", "PAR", "Par", "psm", "PSM", "Psm", "step", "STEP", "Step", "stp", "STP",
-                    "Stp", "usdc", "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz",
-                    "wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz",
-                    "X3DZ", "x_t", "X_T", "x_b", "X_B",
+                    "AMF", "brep", "BREP", "Brep", "brp", "BRP", "Brp", "cgm", "CGM", "dae", "DAE",
+                    "dwg", "DWG", "Dwg", "dxf", "DXF", "f3d", "F3D", "f3z", "F3Z", "fbx", "FBX",
+                    "fcstd", "FCStd", "Fcstd", "FCSTD", "glb", "GLB", "Glb", "gltf", "GLTF",
+                    "Gltf", "iam", "IAM", "Iam", "igs", "IGS", "Igs", "iges", "IGES", "Iges",
+                    "ipt", "IPT", "Ipt", "jt", "JT", "Jt", "off", "OFF", "Off", "ply", "PLY",
+                    "Ply", "sat", "SAT", "Sat", "sab", "SAB", "Sab", "scad", "SCAD", "Scad", "skp",
+                    "SKP", "Skp", "sldasm", "SLDASM", "SldAsm", "Sldasm", "sldprt", "SLDPRT",
+                    "SldPrt", "Sldprt", "par", "PAR", "Par", "psm", "PSM", "Psm", "step", "STEP",
+                    "Step", "stp", "STP", "Stp", "svg", "SVG", "Svg", "svgz", "SVGZ", "usdc",
+                    "USDC", "Usdc", "usd", "USD", "Usd", "usdz", "USDZ", "Usdz", "wrl", "WRL",
+                    "Wrl", "wrz", "WRZ", "Wrz", "x3d", "X3D", "x3dv", "X3DV", "x3dz", "X3DZ",
+                    "x_t", "X_T", "x_b", "X_B",
                 ],
             )
             .add_filter("All files", &["*"])
@@ -289,6 +298,7 @@ impl CadViewerApp {
             .add_filter("3DM", &["3dm", "3DM"])
             .add_filter("AMF", &["amf", "AMF"])
             .add_filter("BREP", &["brep", "BREP", "Brep", "brp", "BRP", "Brp"])
+            .add_filter("CGM", &["cgm", "CGM"])
             .add_filter("DAE", &["dae", "DAE"])
             .add_filter("DWG", &["dwg", "DWG", "Dwg"])
             .add_filter("DXF", &["dxf", "DXF"])
@@ -310,6 +320,7 @@ impl CadViewerApp {
             .add_filter("SLDPRT", &["sldprt", "SLDPRT", "SldPrt", "Sldprt"])
             .add_filter("PAR, PSM", &["par", "PAR", "Par", "psm", "PSM", "Psm"])
             .add_filter("STEP", &["step", "STEP", "Step", "stp", "STP", "Stp"])
+            .add_filter("SVG", &["svg", "SVG", "Svg", "svgz", "SVGZ"])
             .add_filter("USDC", &["usdc", "USDC", "Usdc", "usd", "USD", "Usd"])
             .add_filter("USDZ", &["usdz", "USDZ", "Usdz"])
             .add_filter("VRML", &["wrl", "WRL", "Wrl", "wrz", "WRZ", "Wrz"])
@@ -531,10 +542,11 @@ impl eframe::App for CadViewerApp {
         if toggle_wireframe {
             self.wireframe = !self.wireframe;
         }
-        if toggle_shading {
+        let graphics = self.shows_graphics();
+        if toggle_shading && !graphics {
             self.shading = !self.shading;
         }
-        if toggle_grid {
+        if toggle_grid && !graphics {
             self.show_grid = !self.show_grid;
         }
         if toggle_flip {
@@ -612,10 +624,15 @@ impl eframe::App for CadViewerApp {
 
                 ui.menu_button("View", |ui| {
                     ui.checkbox(&mut self.wireframe, "Wireframe");
-                    ui.checkbox(&mut self.shading, "Shading");
-                    ui.checkbox(&mut self.show_grid, "Show grid");
+                    model_checkbox(ui, graphics, &mut self.shading, "Shading");
+                    model_checkbox(ui, graphics, &mut self.show_grid, "Show grid");
                     ui.checkbox(&mut self.flipped, "Flip upside down");
-                    ui.checkbox(&mut self.camera.orthographic, "Orthographic projection");
+                    model_checkbox(
+                        ui,
+                        graphics,
+                        &mut self.camera.orthographic,
+                        "Orthographic projection",
+                    );
                     ui.separator();
                     if ui.button("Reset view (Home)").clicked() {
                         self.reset_view();
@@ -668,20 +685,20 @@ impl eframe::App for CadViewerApp {
                 {
                     self.wireframe = !self.wireframe;
                 }
-                if ui
-                    .selectable_label(self.shading, "Shading")
-                    .on_hover_text("Toggle light and shadow on surfaces (S)")
-                    .clicked()
-                {
-                    self.shading = !self.shading;
-                }
-                if ui
-                    .selectable_label(self.show_grid, "Grid")
-                    .on_hover_text("Toggle ground grid (G)")
-                    .clicked()
-                {
-                    self.show_grid = !self.show_grid;
-                }
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.shading,
+                    "Shading",
+                    "Toggle light and shadow on surfaces (S)",
+                );
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.show_grid,
+                    "Grid",
+                    "Toggle ground grid (G)",
+                );
                 if ui
                     .selectable_label(self.flipped, "Flip")
                     .on_hover_text("Turn the model upside down (F)")
@@ -689,13 +706,13 @@ impl eframe::App for CadViewerApp {
                 {
                     self.flipped = !self.flipped;
                 }
-                if ui
-                    .selectable_label(self.camera.orthographic, "Orthographic")
-                    .on_hover_text("Toggle orthographic projection")
-                    .clicked()
-                {
-                    self.camera.orthographic = !self.camera.orthographic;
-                }
+                model_button(
+                    ui,
+                    graphics,
+                    &mut self.camera.orthographic,
+                    "Orthographic",
+                    "Toggle orthographic projection",
+                );
             });
         });
 
@@ -715,7 +732,7 @@ impl eframe::App for CadViewerApp {
                 }
                 ui.centered_and_justified(|ui| {
                     ui.label(
-                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
+                        "Open an STL, 3MF, OBJ, 3DS, 3DM, AMF, BREP, CGM, DAE, DWG, DXF, F3D, F3Z, FBX, FCStd, GLB, GLTF, IAM, IGES, IPT, JT, OFF, PLY, SAT, SCAD, SKP, SLDASM, SLDPRT, PAR, PSM, STEP, SVG, USDC, USDZ, VRML, X3D, or X_T model.\n\n\
                          Use File → Open… (Ctrl/Cmd+O), pass a path as the first argument, \
                          or drop a file onto this window.",
                     );
@@ -740,6 +757,7 @@ impl eframe::App for CadViewerApp {
 
             let mesh = document.loaded.mesh.clone();
             let bounds = mesh.bounds;
+            let light = mesh.background.is_some_and(render::is_light);
             let available = ui.available_size();
             let (rect, response) = ui.allocate_exact_size(available, egui::Sense::click_and_drag());
             let aspect = rect.width().max(1.0) / rect.height().max(1.0);
@@ -778,14 +796,16 @@ impl eframe::App for CadViewerApp {
                 ctx.set_cursor_icon(egui::CursorIcon::Grab);
             }
 
+            let mut camera = self.camera;
+            camera.orthographic &= !graphics;
             let params = FrameParams {
                 mesh: Some(mesh),
-                view_proj: self.camera.view_projection(aspect),
+                view_proj: camera.view_projection(aspect),
                 camera_pos: self.camera.eye(),
                 wireframe: self.wireframe,
-                shading: self.shading,
+                shading: self.shading && !graphics,
                 flipped: self.flipped,
-                show_grid: self.show_grid,
+                show_grid: self.show_grid && !graphics,
             };
             let renderer = Arc::clone(&self.renderer);
             let callback = egui::PaintCallback {
@@ -809,7 +829,11 @@ impl eframe::App for CadViewerApp {
                     egui::Align2::CENTER_CENTER,
                     "Drop to open",
                     egui::FontId::proportional(24.0),
-                    egui::Color32::WHITE,
+                    if light {
+                        egui::Color32::BLACK
+                    } else {
+                        egui::Color32::WHITE
+                    },
                 );
             }
         });
@@ -883,6 +907,10 @@ impl eframe::App for CadViewerApp {
                         ui.label("VRML - Web3D Consortium");
                         ui.label("X3D - Web3D Consortium");
                         ui.label("X_T - Siemens Parasolid");
+                        ui.add_space(8.0);
+                        ui.label("Vector graphics:");
+                        ui.label("CGM - ISO (Computer Graphics Metafile)");
+                        ui.label("SVG - W3C (Scalable Vector Graphics)");
                         ui.add_space(8.0);
                         ui.label("App is written by OpenCode and Claude, driven by Piotr");
                         ui.add_space(12.0);
@@ -1039,6 +1067,31 @@ fn text_width(ui: &egui::Ui, text: &str) -> f32 {
         .width()
 }
 
+const MODELS_ONLY: &str = "Not available for vector graphics";
+
+/// A checkbox for a setting that is off while graphics are shown.
+fn model_checkbox(ui: &mut egui::Ui, graphics: bool, setting: &mut bool, label: &str) {
+    let mut shown = *setting && !graphics;
+    let checkbox = ui
+        .add_enabled(!graphics, egui::Checkbox::new(&mut shown, label))
+        .on_disabled_hover_text(MODELS_ONLY);
+    if checkbox.changed() {
+        *setting = shown;
+    }
+}
+
+/// Like `model_checkbox`, but for the toolbar.
+fn model_button(ui: &mut egui::Ui, graphics: bool, setting: &mut bool, label: &str, hint: &str) {
+    let button = egui::Button::selectable(*setting && !graphics, label);
+    let button = ui
+        .add_enabled(!graphics, button)
+        .on_hover_text(hint)
+        .on_disabled_hover_text(MODELS_ONLY);
+    if button.clicked() {
+        *setting = !*setting;
+    }
+}
+
 fn truncate_to_width(ui: &egui::Ui, text: &str, max_width: f32) -> String {
     let text: String = text.chars().take(MAX_RECENT_FILE_LABEL_CHARS).collect();
     if text_width(ui, &text) <= max_width {
@@ -1144,6 +1197,41 @@ fn decode_os_string(value: &str) -> Option<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locks_model_settings_for_graphics() {
+        let click = |graphics: bool, setting: &mut bool| {
+            let ctx = egui::Context::default();
+            let mut center = egui::Pos2::ZERO;
+            for pressed in [None, Some(true), Some(false)] {
+                let mut input = egui::RawInput::default();
+                if let Some(pressed) = pressed {
+                    input.events = vec![
+                        egui::Event::PointerMoved(center),
+                        egui::Event::PointerButton {
+                            pos: center,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::default(),
+                        },
+                    ];
+                }
+                let mut output = ctx.run_ui(input, |ui| {
+                    let start = ui.cursor().min;
+                    model_button(ui, graphics, setting, "Grid", "");
+                    center = start + egui::vec2(10.0, 8.0);
+                });
+                output.textures_delta.clear();
+            }
+        };
+        for saved in [true, false] {
+            let mut setting = saved;
+            click(true, &mut setting);
+            assert_eq!(setting, saved);
+            click(false, &mut setting);
+            assert_eq!(setting, !saved);
+        }
+    }
 
     #[test]
     fn loads_files_in_the_background() {

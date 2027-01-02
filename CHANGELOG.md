@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2027-01-01
+
+### Added
+
+- Computer Graphics Metafile (`.cgm`) loading in the binary and the clear text encoding: lines, curves, filled shapes, segments, and files with several pictures
+- Colours and line widths of CGM drawings, on the background of the file or on white if it has none
+- Scalable Vector Graphics (`.svg`, `.svgz`) loading: shapes, strokes, gradients, patterns, transparency, clip paths, and texts. Parts that can't be shown are mentioned in the status bar
+- Shading, grid, and orthographic projection are off and disabled for CGM and SVG files; the settings for models are kept
+- CAD and 3D models are listed separately from vector graphics in the README and the About dialog
+- File dialog filter, About dialog entry, and Linux file types for both formats
+- CGM and SVG samples with tests
+
 ## [1.11.0] - 2027-01-01
 
 ### Added

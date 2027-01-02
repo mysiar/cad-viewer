@@ -1,4 +1,4 @@
-use crate::mesh::{Bounds, RenderMesh, Vertex};
+use crate::mesh::{Bounds, Paint, RenderMesh, Rgb, Vertex};
 use eframe::egui;
 use eframe::glow::{self, HasContext as _};
 use glam::camera::rh::{proj::opengl, view::look_at_mat4};
@@ -8,14 +8,18 @@ use std::sync::Arc;
 const VERTEX_SHADER: &str = r#"#version 330 core
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
+layout(location = 2) in vec4 a_color;
+layout(location = 3) in float a_layer;
 
 uniform mat4 u_view_proj;
 uniform float u_depth_bias;
 uniform bool u_flip;
 uniform vec3 u_center;
+uniform bool u_painted;
 
 out vec3 v_normal;
 out vec3 v_world_pos;
+out vec4 v_color;
 
 void main() {
     // Half a turn around the x axis through the center of the model.
@@ -23,7 +27,13 @@ void main() {
     v_normal = a_normal * turn;
     v_world_pos = (a_position - u_center) * turn + u_center;
     vec4 clip = u_view_proj * vec4(v_world_pos, 1.0);
-    clip.z -= u_depth_bias * clip.w;
+    if (u_painted) {
+        // Everything is in one plane, so the layer replaces the depth.
+        clip.z = (1.0 - 2.0 * a_layer - 0.001 * u_depth_bias) * clip.w;
+    } else {
+        clip.z -= u_depth_bias * clip.w;
+    }
+    v_color = a_color;
     gl_Position = clip;
 }
 "#;
@@ -31,6 +41,7 @@ void main() {
 const FRAGMENT_SHADER: &str = r#"#version 330 core
 in vec3 v_normal;
 in vec3 v_world_pos;
+in vec4 v_color;
 
 uniform vec3 u_camera_pos;
 uniform vec3 u_color;
@@ -41,8 +52,12 @@ out vec4 frag_color;
 
 void main() {
     vec3 color;
+    float alpha = u_alpha;
     if (u_mode == 1) {
         color = u_color;
+    } else if (u_mode == 2) {
+        color = v_color.rgb;
+        alpha = v_color.a;
     } else {
         vec3 n = normalize(v_normal);
         if (!gl_FrontFacing) {
@@ -60,7 +75,7 @@ void main() {
             + vec3(0.65, 0.75, 1.0) * (0.18 * fill);
         color = u_color * light + vec3(spec);
     }
-    frag_color = vec4(color, u_alpha);
+    frag_color = vec4(color, alpha);
 }
 "#;
 
@@ -69,6 +84,11 @@ const MODEL_COLOR: Vec3 = Vec3::new(0.63, 0.73, 0.84);
 const WIRE_COLOR: Vec3 = Vec3::new(0.07, 0.08, 0.10);
 const LINE_COLOR: Vec3 = Vec3::new(0.86, 0.89, 0.93);
 const GRID_COLOR: Vec3 = Vec3::new(0.44, 0.50, 0.58);
+
+/// Whether something dark is easier to see on a background than something light.
+pub fn is_light([red, green, blue]: Rgb) -> bool {
+    2 * u32::from(red) + 5 * u32::from(green) + u32::from(blue) > 4 * 255
+}
 
 /// Slightly less than 90° because the view direction must not be vertical.
 const MAX_PITCH: f32 = 1.57;
@@ -201,6 +221,7 @@ struct Uniforms {
     depth_bias: Option<glow::UniformLocation>,
     flip: Option<glow::UniformLocation>,
     center: Option<glow::UniformLocation>,
+    painted: Option<glow::UniformLocation>,
 }
 
 #[derive(Clone, Copy)]
@@ -220,6 +241,8 @@ pub struct GlRenderer {
     vao: Option<glow::VertexArray>,
     vbo: Option<glow::Buffer>,
     ebo: Option<glow::Buffer>,
+    /// The colours of drawings.
+    paint_vbo: Option<glow::Buffer>,
     uniforms: Uniforms,
     uploaded: Option<UploadedMesh>,
     error: Option<String>,
@@ -247,6 +270,7 @@ impl GlRenderer {
             vao: None,
             vbo: None,
             ebo: None,
+            paint_vbo: None,
             uniforms: Uniforms::default(),
             uploaded: None,
             error: None,
@@ -269,6 +293,7 @@ impl GlRenderer {
             depth_bias: gl.get_uniform_location(program, "u_depth_bias"),
             flip: gl.get_uniform_location(program, "u_flip"),
             center: gl.get_uniform_location(program, "u_center"),
+            painted: gl.get_uniform_location(program, "u_painted"),
         };
 
         let vao = gl.create_vertex_array()?;
@@ -277,6 +302,8 @@ impl GlRenderer {
         self.vbo = Some(vbo);
         let ebo = gl.create_buffer()?;
         self.ebo = Some(ebo);
+        let paint_vbo = gl.create_buffer()?;
+        self.paint_vbo = Some(paint_vbo);
 
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
@@ -286,6 +313,10 @@ impl GlRenderer {
         gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, stride, 0);
         gl.enable_vertex_attrib_array(1);
         gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, stride, 12);
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(paint_vbo));
+        let stride = std::mem::size_of::<Paint>() as i32;
+        gl.vertex_attrib_pointer_f32(2, 4, glow::UNSIGNED_BYTE, true, stride, 0);
+        gl.vertex_attrib_pointer_f32(3, 1, glow::FLOAT, false, stride, 4);
         gl.bind_vertex_array(None);
         gl.bind_buffer(glow::ARRAY_BUFFER, None);
         gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, None);
@@ -296,7 +327,9 @@ impl GlRenderer {
         if self.uploaded.is_some_and(|uploaded| uploaded.id == mesh.id) {
             return;
         }
-        let (Some(vao), Some(vbo), Some(ebo)) = (self.vao, self.vbo, self.ebo) else {
+        let (Some(vao), Some(vbo), Some(ebo), Some(paint_vbo)) =
+            (self.vao, self.vbo, self.ebo, self.paint_vbo)
+        else {
             return;
         };
         unsafe {
@@ -307,6 +340,20 @@ impl GlRenderer {
                 bytemuck::cast_slice(&mesh.vertices),
                 glow::STATIC_DRAW,
             );
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(paint_vbo));
+            gl.buffer_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                bytemuck::cast_slice(&mesh.paints),
+                glow::STATIC_DRAW,
+            );
+            // Models without colours have no data for these attributes.
+            for attribute in [2, 3] {
+                if mesh.paints.is_empty() {
+                    gl.disable_vertex_attrib_array(attribute);
+                } else {
+                    gl.enable_vertex_attrib_array(attribute);
+                }
+            }
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(ebo));
             gl.buffer_data_u8_slice(
                 glow::ELEMENT_ARRAY_BUFFER,
@@ -373,7 +420,10 @@ impl GlRenderer {
             gl.scissor(left, bottom, right - left, top - bottom);
             gl.color_mask(true, true, true, true);
             gl.depth_mask(true);
-            gl.clear_color(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 1.0);
+            let [red, green, blue] = mesh.background.map_or(BACKGROUND, |color| {
+                color.map(|value| f32::from(value) / 255.0)
+            });
+            gl.clear_color(red, green, blue, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
 
             gl.enable(glow::DEPTH_TEST);
@@ -397,8 +447,23 @@ impl GlRenderer {
             gl.uniform_3_f32(uniforms.center.as_ref(), center.x, center.y, center.z);
             gl.uniform_1_i32(uniforms.flip.as_ref(), i32::from(frame.flipped));
 
+            let painted = mesh.background.is_some();
+            gl.uniform_1_i32(uniforms.painted.as_ref(), i32::from(painted));
+
             gl.disable(glow::BLEND);
-            let mode = i32::from(!frame.shading);
+            let mode = if painted {
+                // The triangles are in the order of their layers.
+                gl.enable(glow::BLEND);
+                gl.blend_func_separate(
+                    glow::SRC_ALPHA,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                    glow::ONE,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                );
+                2
+            } else {
+                i32::from(!frame.shading)
+            };
             set_material(gl, &uniforms, MODEL_COLOR, 1.0, mode, 0.0);
             gl.draw_elements(
                 glow::TRIANGLES,
@@ -409,7 +474,11 @@ impl GlRenderer {
 
             if frame.wireframe && uploaded.edge_count > 0 {
                 gl.depth_mask(false);
-                set_material(gl, &uniforms, WIRE_COLOR, 1.0, 1, 0.0006);
+                let color = match mesh.background {
+                    Some(background) if !is_light(background) => LINE_COLOR,
+                    _ => WIRE_COLOR,
+                };
+                set_material(gl, &uniforms, color, 1.0, 1, 0.0006);
                 gl.draw_elements(
                     glow::LINES,
                     uploaded.edge_count,
@@ -419,7 +488,8 @@ impl GlRenderer {
             }
 
             if uploaded.line_count > 0 {
-                set_material(gl, &uniforms, LINE_COLOR, 1.0, 1, 0.0003);
+                let mode = if painted { 2 } else { 1 };
+                set_material(gl, &uniforms, LINE_COLOR, 1.0, mode, 0.0003);
                 gl.draw_elements(
                     glow::LINES,
                     uploaded.line_count,
@@ -465,6 +535,9 @@ impl GlRenderer {
             }
             if let Some(ebo) = self.ebo.take() {
                 gl.delete_buffer(ebo);
+            }
+            if let Some(paint_vbo) = self.paint_vbo.take() {
+                gl.delete_buffer(paint_vbo);
             }
             if let Some(program) = self.program.take() {
                 gl.delete_program(program);

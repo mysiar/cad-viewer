@@ -571,6 +571,113 @@ def dxf():
     drawing.saveas(OUT / "example.dxf")
 
 
+def cgm():
+    """A technical drawing of a bracket in two views, in hundredths of a millimetre."""
+    data = b""
+
+    def command(group, number, kinds="", *values):
+        nonlocal data
+        content = struct.pack(">" + kinds, *values)
+        short = min(len(content), 31)
+        data += struct.pack(">H", group << 12 | number << 5 | short)
+        if short == 31:
+            data += struct.pack(">H", len(content))
+        data += content + b"\0" * (len(content) % 2)
+
+    def name(group, number, text):
+        command(group, number, f"B{len(text)}s", len(text), text)
+
+    def draw(number, *values):
+        values = [round(100 * value) for value in values]
+        command(4, number, f"{len(values)}h", *values)
+
+    name(0, 1, b"Bracket")
+    command(1, 1, "h", 3)  # Version
+    command(1, 11, "hhh", 1, -1, 1)  # Uses the elements of the drawing set
+    name(0, 3, b"Two views")
+    command(2, 1, "hf", 1, 0.01)  # Metric
+    command(2, 6, "4h", 0, 0, 9000, 4000)
+    command(2, 5, "h", 0)  # Absolute width of edges
+    command(0, 4)
+    colors = (0, 0, 0), (150, 180, 210), (255, 255, 255), (200, 30, 30), (90, 90, 90)
+    command(5, 34, "B15B", 1, *(part for color in colors for part in color))
+    command(5, 22, "h", 1)  # Solid
+    command(5, 23, "B", 2)
+    command(5, 28, "h", 40)
+    command(5, 30, "h", 1)  # Visible edges
+    # From above: a plate with round ends, two holes, and a slot.
+    command(0, 8)
+    draw(1, 20, 0, 40, 0)
+    draw(15, 40, 20, 0, -1, 0, 1, 20)
+    draw(1, 40, 40, 20, 40)
+    draw(15, 20, 20, 0, 1, 0, -1, 20)
+    command(0, 9)
+    command(5, 23, "B", 3)
+    draw(12, 12, 20, 5)
+    draw(12, 48, 20, 5)
+    draw(11, 25, 16, 35, 24)
+    # From the side, with a rib that has a curved edge.
+    command(5, 23, "B", 2)
+    draw(7, 70, 0, 76, 0, 76, 40, 70, 40)
+    command(4, 26, "9h", 1, *(100 * v for v in (76, 10, 78, 18, 82, 20, 90, 20)))
+    draw(1, 90, 20, 90, 26, 76, 26)
+    # Hidden edges of the holes, and centre lines.
+    command(5, 2, "h", 2)
+    command(5, 4, "B", 5)
+    draw(2, 70, 15, 76, 15, 70, 25, 76, 25)
+    command(5, 2, "h", 4)
+    command(5, 4, "B", 4)
+    draw(2, 5, 20, 19, 20, 41, 20, 55, 20, 12, 13, 12, 27, 48, 13, 48, 27)
+    command(0, 5)
+    command(0, 2)
+    (OUT / "example.cgm").write_bytes(data)
+
+
+def svg():
+    """A bearing with dimensions, on a page of 90 x 60 mm."""
+    balls = "\n".join(
+        f'    <use href="#ball" x="{30 + 15 * math.cos(a):.3f}" y="{30 + 15 * math.sin(a):.3f}"/>'
+        for a in (math.tau * i / 9 for i in range(9))
+    )
+    (OUT / "example.svg").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="60mm" viewBox="0 0 90 60">
+  <style>
+    .ring {{ fill: url(#steel); fill-rule: evenodd; stroke: #223; stroke-width: 0.4 }}
+    .center {{ stroke: #c22; stroke-width: 0.2; stroke-dasharray: 4 1 1 1 }}
+    .size {{ stroke: #06c; stroke-width: 0.25 }}
+  </style>
+  <defs>
+    <linearGradient id="steel" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8edf2"/>
+      <stop offset="0.5" stop-color="#8b98a8"/>
+      <stop offset="1" stop-color="#d5dce4"/>
+    </linearGradient>
+    <radialGradient id="shine" cx="0.35" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#56606c"/>
+    </radialGradient>
+    <circle id="ball" r="3.5" fill="url(#shine)"/>
+    <pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="0.4" height="2" fill="#223"/>
+    </pattern>
+    <clipPath id="half"><rect x="60" y="8" width="16" height="22"/></clipPath>
+  </defs>
+  <rect x="1.25" y="1.25" width="87.5" height="57.5" fill="none" stroke="#223" stroke-width="0.5"/>
+  <path class="ring" d="M8 30a22 22 0 1 1 44 0a22 22 0 1 1-44 0zM13 30a17 17 0 1 0 34 0a17 17 0 1 0-34 0z"/>
+  <path class="ring" d="M17 30a13 13 0 1 1 26 0a13 13 0 1 1-26 0zM22 30a8 8 0 1 0 16 0a8 8 0 1 0-16 0z"/>
+  <g>
+{balls}
+  </g>
+  <rect x="62" y="8" width="12" height="44" fill="#ffd34d" fill-opacity="0.5" stroke="#223" stroke-width="0.4"/>
+  <rect x="62" y="8" width="12" height="44" fill="url(#hatch)" clip-path="url(#half)"/>
+  <path class="center" d="M4 30H56M30 4V56M58 30H78"/>
+  <path class="size" d="M76 8H84M76 52H84M82 8V52" fill="none"/>
+  <path d="M82 8l-1 4h2zM82 52l-1-4h2z" fill="#06c"/>
+  <text x="81" y="30" transform="rotate(-90 81 30)" font-family="sans-serif" font-size="3.5" text-anchor="middle" fill="#06c">44</text>
+</svg>
+""")
+
+
 def usd():
     from pxr import Usd, UsdGeom, UsdUtils
 
@@ -621,4 +728,6 @@ if __name__ == "__main__":
     x3d()
     solids()
     dxf()
+    cgm()
+    svg()
     usd()

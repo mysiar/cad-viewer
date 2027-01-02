@@ -12,6 +12,7 @@ different shape:
 | `example.3ds` | Icosahedron |
 | `example.3mf` | Two hexagonal rings on top of each other |
 | `example.amf` | Stairs |
+| `example.cgm` | Coloured drawing of a bracket |
 | `example.dae` | Five-pointed star |
 | `example.dxf` | Torus |
 | `example.fbx` | House |
@@ -23,6 +24,7 @@ different shape:
 | `example.off` | Hexagonal prism |
 | `example.ply` | Pyramid |
 | `example.step` | Mounting plate |
+| `example.svg` | Drawing of a ball bearing |
 | `example.stl` | Cross |
 | `example.usdc` | Gear |
 | `example.usdz` | Snowman |
